@@ -16,18 +16,18 @@ or the app stops responding. After any cutoff, starting again is always your
 choice.
 
 **Liddle is currently a source preview.** There is no ready-made installer, and
-hardware testing is still in progress. Keep your Mac on a ventilated surface;
-Liddle cannot tell whether it is inside a bag or make that safe. Its safeguards
-cannot guarantee that a task will finish or that macOS will keep running through
-a hardware or operating-system failure.
+local hardware testing covers one Apple silicon Mac. Keep your Mac on a
+ventilated surface; Liddle cannot tell whether it is inside a bag or make that
+safe. Its safeguards cannot guarantee that a task will finish or that macOS
+will keep running through a hardware or operating-system failure.
 
 ## Build and open Liddle
 
 You will need a MacBook with a built-in display and Low Power Mode support,
 macOS 14 or later, and a Swift 6 toolchain from Xcode or Command Line Tools.
 Liddle checks that both battery and charger power settings are readable before
-starting. In Terminal, clone this repository
-and run the checks before building the app:
+starting. In Terminal, clone this repository and run the checks before building
+the app:
 
 ```sh
 git clone https://github.com/longarc-studios/Liddle.git
@@ -79,10 +79,11 @@ work. Serious or Critical pressure ends the session immediately, even if Low
 Power Mode is already on; those conditions never wait for the 30-second threshold.
 
 Liddle saves the battery and charger settings separately, including High Power
-Mode where supported. Settings that were already enabled stay enabled. At the
-end, it restores the profiles it changed, while preserving a later recognizable
-change made outside Liddle. If another tool changes the power mode during an
-active Low Power Mode session, Liddle ends the session instead of fighting it.
+Mode where supported. At the end, it restores the profiles it changed while
+preserving a later recognizable change made outside the app. If Low Power Mode
+was already enabled for a power source, Liddle does not turn it off at the end.
+If another tool changes the power mode during an active Low Power Mode session,
+Liddle ends the session instead of fighting it.
 
 ## If settings need restoring
 
@@ -129,6 +130,6 @@ use substitute power tools and displays, so they run without administrator
 access and leave your Mac's power settings and brightness alone.
 
 The [contribution guide](CONTRIBUTING.md) explains the development checks, and
-the [verification guide](docs/VERIFICATION.md) distinguishes automated coverage
-from hardware testing that still needs to be done. Liddle is available under
-the [MIT license](LICENSE).
+the [verification guide](docs/VERIFICATION.md) records automated coverage,
+physical test results, and remaining compatibility work. Liddle is available
+under the [MIT license](LICENSE).
