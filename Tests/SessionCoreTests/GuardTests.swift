@@ -194,8 +194,10 @@ import Testing
     }
 
     @Test func guardBootstrapReportsEarlyFailure() throws {
+        let f = try GuardFixture()
         let command = GuardProgram.launchCommand(
             pid: getpid(), lease: "/unused", seconds: 30, uid: getuid(),
+            modes: f.baselineModes,
             program: "printf 'controlled startup failure\\n' >&2; exit 23")
         let (status, output) = try ProcessIO.run("/bin/sh", ["-c", command])
         #expect(status == 1)
@@ -204,8 +206,10 @@ import Testing
     }
 
     @Test func guardBootstrapReportsRunningChild() throws {
+        let f = try GuardFixture()
         let command = GuardProgram.launchCommand(
             pid: getpid(), lease: "/unused", seconds: 30, uid: getuid(),
+            modes: f.baselineModes,
             program: "/bin/sleep 2")
         let (status, output) = try ProcessIO.run("/bin/sh", ["-c", command])
         #expect(status == 0)
@@ -213,8 +217,10 @@ import Testing
     }
 
     @Test func guardBootstrapWorksThroughAppleScriptWithoutAConsole() throws {
+        let f = try GuardFixture()
         let command = GuardProgram.launchCommand(
             pid: getpid(), lease: "/unused", seconds: 30, uid: getuid(),
+            modes: f.baselineModes,
             program: "/bin/sleep 2")
         let source = "do shell script " + ProcessIO.appleScriptQuote(command)
         let (status, output) = try ProcessIO.run("/usr/bin/osascript", ["-e", source])

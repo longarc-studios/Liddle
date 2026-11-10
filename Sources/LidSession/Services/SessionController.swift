@@ -10,6 +10,7 @@ final class SessionController: ObservableObject {
     @Published private(set) var detail = "Normal sleep is allowed."
     @Published private(set) var remaining = 0
     @Published private(set) var thermal = "Normal"
+    @Published private(set) var powerMode = "After 30s Warm"
     @Published var minutes = 15
 
     private var lease: URL?
@@ -23,6 +24,9 @@ final class SessionController: ObservableObject {
     private var transitionStartedAt: TimeInterval = 0
     private var terminationRequested = false
     private let recoveryKey = "brightnessToRestore"
+    private let powerRecoveryKey = "powerModesToRestore"
+    private let instanceLock: SessionInstanceLock?
+    var canControl: Bool { instanceLock != nil }
 
     var phase: SessionPhase { lifecycle.phase }
     var isActive: Bool { lifecycle.isActive }
@@ -39,23 +43,46 @@ final class SessionController: ObservableObject {
     }
 
     init() {
+        let controlFailure: String?
+        do {
+            instanceLock = try SessionInstanceLock()
+            controlFailure = nil
+        } catch {
+            instanceLock = nil
+            controlFailure = error.localizedDescription
+        }
         thermal = SessionPolicy.thermalLabel(ProcessInfo.processInfo.thermalState)
         lifecycle = SessionLifecycle(
             recoveryRequired: PowerStatus.sleepDisabled() == true
                 || FileManager.default.fileExists(atPath: GuardProgram.lockPath)
-                || UserDefaults.standard.object(forKey: recoveryKey) != nil)
+                || UserDefaults.standard.object(forKey: recoveryKey) != nil
+                || UserDefaults.standard.object(forKey: powerRecoveryKey) != nil)
         if needsRecovery { detail = "A previous override may need restoring." }
+        if let controlFailure { detail = controlFailure }
+        updateStatus()
         thermalObservation = NotificationCenter.default.publisher(
             for: ProcessInfo.thermalStateDidChangeNotification
         )
+        .merge(with: NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange))
         .receive(on: RunLoop.main)
         .sink { [weak self] _ in
-            self?.thermal = SessionPolicy.thermalLabel(ProcessInfo.processInfo.thermalState)
+            self?.updateStatus()
         }
     }
 
+    private func updateStatus() {
+        thermal = SessionPolicy.thermalLabel(ProcessInfo.processInfo.thermalState)
+        powerMode =
+            ProcessInfo.processInfo.isLowPowerModeEnabled
+            ? "On"
+            : (folder.map {
+                FileManager.default.fileExists(atPath: $0.appendingPathComponent("low-power-request").path)
+            } == true
+                ? "Starting" : "After 30s Warm")
+    }
+
     func start() {
-        guard phase == .idle, SessionPolicy.durations.contains(minutes) else { return }
+        guard canControl, phase == .idle, SessionPolicy.durations.contains(minutes) else { return }
         guard SessionPolicy.thermalAllowsSession(ProcessInfo.processInfo.thermalState) else {
             detail = "Let the Mac cool before starting again."
             return
@@ -65,8 +92,15 @@ final class SessionController: ObservableObject {
             if PowerStatus.sleepDisabled() == true { lifecycle.requireRecovery() }
             return
         }
+        guard !FileManager.default.fileExists(atPath: GuardProgram.lockPath) else {
+            lifecycle.requireRecovery()
+            detail = "An existing session or unfinished cleanup needs attention."
+            return
+        }
         do {
+            let modes = try PowerModeSnapshot.read()
             let brightness = try DisplayBrightness().read()
+            UserDefaults.standard.set(try modes.encoded(), forKey: powerRecoveryKey)
             UserDefaults.standard.set(brightness, forKey: recoveryKey)
             let sessionFolder = URL(fileURLWithPath: "/private/tmp/lids.\(UUID().uuidString)")
             try FileManager.default.createDirectory(
@@ -94,7 +128,7 @@ final class SessionController: ObservableObject {
             transitionStartedAt = ProcessInfo.processInfo.systemUptime
             let seconds = minutes * 60
             let source = GuardProgram.appleScript(
-                pid: getpid(), lease: token.path, seconds: seconds, uid: getuid())
+                pid: getpid(), lease: token.path, seconds: seconds, uid: getuid(), modes: modes)
             Task {
                 let result: Result<(Int32, String), Error>
                 do { result = .success(try await authorize(source, operation: operation)) } catch {
@@ -126,6 +160,7 @@ final class SessionController: ObservableObject {
             stopMonitoring()
             removeSessionFiles()
             UserDefaults.standard.removeObject(forKey: recoveryKey)
+            UserDefaults.standard.removeObject(forKey: powerRecoveryKey)
         }
     }
 
@@ -138,7 +173,7 @@ final class SessionController: ObservableObject {
     }
 
     private func tick() {
-        thermal = SessionPolicy.thermalLabel(ProcessInfo.processInfo.thermalState)
+        updateStatus()
         let uptime = ProcessInfo.processInfo.systemUptime
         if lifecycle.isMonitoringSession {
             monitorSession(at: uptime)
@@ -194,6 +229,7 @@ final class SessionController: ObservableObject {
             let restored = brightnessGuard == nil || read("display-restored") != nil
             if restored {
                 UserDefaults.standard.removeObject(forKey: recoveryKey)
+                UserDefaults.standard.removeObject(forKey: powerRecoveryKey)
             } else {
                 detail = "Sleep restored. Brightness needs attention."
             }
@@ -207,7 +243,7 @@ final class SessionController: ObservableObject {
         } else if uptime - transitionStartedAt > 18 {
             lifecycle.finishEnding(for: operation, restored: false)
             stopMonitoring()
-            detail = "Restoration was not confirmed. Use Restore normal sleep."
+            detail = "Restoration was not confirmed. Use Restore sleep, brightness & power mode."
             if terminationRequested {
                 terminationRequested = false
                 NSApp.reply(toApplicationShouldTerminate: false)
@@ -279,9 +315,21 @@ final class SessionController: ObservableObject {
     }
 
     func recover() {
+        guard canControl else { return }
+        let modes: PowerModeSnapshot?
+        if let saved = UserDefaults.standard.object(forKey: powerRecoveryKey) {
+            guard let data = saved as? Data, let decoded = try? PowerModeSnapshot.decode(data) else {
+                detail =
+                    "Saved power settings are unreadable. Restore sleep in Terminal and review Energy Mode in System Settings."
+                return
+            }
+            modes = decoded
+        } else {
+            modes = nil
+        }
         guard let operation = lifecycle.recover() else { return }
-        detail = "Approve macOS to restore normal sleep."
-        let source = GuardProgram.recoveryAppleScript()
+        detail = "Approve macOS to restore the saved sleep and power settings."
+        let source = GuardProgram.recoveryAppleScript(modes: modes)
         Task {
             let result: Result<(Int32, String), Error>
             do { result = .success(try await authorize(source, operation: operation)) } catch {
@@ -299,6 +347,7 @@ final class SessionController: ObservableObject {
                         throw SessionError("Restoration changed. Try again.")
                     }
                     UserDefaults.standard.removeObject(forKey: recoveryKey)
+                    UserDefaults.standard.removeObject(forKey: powerRecoveryKey)
                     brightnessGuard = nil
                     lease = nil
                     remaining = 0
@@ -308,7 +357,7 @@ final class SessionController: ObservableObject {
             lifecycle.finishRecovery(for: operation, restored: restored)
             detail =
                 restored
-                ? "Normal sleep and brightness restored." : failure
+                ? "Sleep, brightness, and saved power settings restored." : failure
             if restored { removeSessionFiles() }
             if terminationRequested {
                 terminationRequested = false

@@ -29,7 +29,78 @@ public enum GuardProgram {
         }
         """
 
-    static func recoveryScript(commands: Commands) -> String {
+    static let energyFunctions = """
+        read_modes() {
+            local settings
+            settings=$("$pmset" -g custom) || return 1
+            printf '%s\\n' "$settings" | /usr/bin/awk '
+                {
+                    line=$0
+                    sub(/^[ \\t\\r]+/, "", line)
+                    sub(/[ \\t\\r]+$/, "", line)
+                    if (line == "Battery Power:" || line == "AC Power:") {
+                        source=(line == "Battery Power:" ? "b" : "c")
+                        if (seen_source[source]++) bad=1
+                        next
+                    }
+                    if (line ~ /:$/) { source=""; next }
+                    n=split(line, field, /[ \\t\\r]+/)
+                    key=field[1]
+                    if (source == "" || (key != "lowpowermode" && key != "highpowermode")) next
+                    if (n != 2 || (field[2] != "0" && field[2] != "1") || seen[source,key]++) {
+                        bad=1
+                        next
+                    }
+                    value[source,key]=field[2]
+                }
+                END {
+                    if (bad || !seen["b","lowpowermode"] || !seen["c","lowpowermode"]) exit 1
+                    printf "%s %s %s %s\\n", value["b","lowpowermode"],
+                        (seen["b","highpowermode"] ? value["b","highpowermode"] : "-"),
+                        value["c","lowpowermode"],
+                        (seen["c","highpowermode"] ? value["c","highpowermode"] : "-")
+                }'
+        }
+        set_mode() {
+            case "$1:$2:$3" in
+                -b:0:-|-b:1:-|-c:0:-|-c:1:-) "$pmset" "$1" lowpowermode "$2";;
+                -b:0:0|-b:0:1|-b:1:0|-c:0:0|-c:0:1|-c:1:0)
+                    "$pmset" "$1" lowpowermode "$2" highpowermode "$3";;
+                *) return 1;;
+            esac
+        }
+        restore_modes() {
+            local current b_low b_high c_low c_high
+            current=$(read_modes) || return 1
+            set -- $original_modes
+            [ "$#" = 4 ] || return 1
+            b_low=$1; b_high=$2; c_low=$3; c_high=$4
+            set -- $current
+            # Preserve a recognizable mode change made outside this session.
+            if [ "$force_mode_restore" = 1 ] || { [ "$1" = 1 ] && [ "$2" != 1 ]; }; then
+                if [ "$1 $2" != "$b_low $b_high" ]; then
+                    set_mode -b "$b_low" "$b_high" || return 1
+                    current=$(read_modes) || return 1
+                    set -- $current
+                    [ "$1 $2" = "$b_low $b_high" ] || return 1
+                fi
+            elif [ "$1" = 1 ] && [ "$2" = 1 ]; then return 1
+            fi
+            current=$(read_modes) || return 1
+            set -- $current
+            if [ "$force_mode_restore" = 1 ] || { [ "$3" = 1 ] && [ "$4" != 1 ]; }; then
+                if [ "$3 $4" != "$c_low $c_high" ]; then
+                    set_mode -c "$c_low" "$c_high" || return 1
+                    current=$(read_modes) || return 1
+                    set -- $current
+                    [ "$3 $4" = "$c_low $c_high" ] || return 1
+                fi
+            elif [ "$3" = 1 ] && [ "$4" = 1 ]; then return 1
+            fi
+        }
+        """
+
+    static func recoveryScript(commands: Commands, modes: PowerModeSnapshot? = nil) -> String {
         """
         set -eu
         export PATH=/usr/bin:/bin:/usr/sbin:/sbin
@@ -38,7 +109,10 @@ public enum GuardProgram {
         pmset=\(ProcessIO.shellQuote(commands.pmset))
         ioreg=\(ProcessIO.shellQuote(commands.ioreg))
         lock=\(ProcessIO.shellQuote(commands.lock))
+        original_modes=\(ProcessIO.shellQuote(modes?.canonical ?? ""))
+        force_mode_restore=1
         \(lockFunctions)
+        \(energyFunctions)
         if [ -e "$lock" ] || [ -L "$lock" ]; then
             [ -d "$lock" ] && [ ! -L "$lock" ] || exit 31
             [ "$(/usr/bin/stat -f %u "$lock")" = "$EUID" ] || exit 31
@@ -73,6 +147,7 @@ public enum GuardProgram {
         for attempt in {1..10}; do
             flag=$("$ioreg" -r -c IOPMrootDomain -d 1 | /usr/bin/awk '/"SleepDisabled" =/ { print $3; exit }')
             if [ "$flag" = No ]; then
+                if [ -n "$original_modes" ]; then restore_modes || exit 32; fi
                 release_lock || exit 31
                 exit 0
             fi
@@ -82,10 +157,10 @@ public enum GuardProgram {
         """
     }
 
-    public static func recoveryAppleScript() -> String {
+    public static func recoveryAppleScript(modes: PowerModeSnapshot? = nil) -> String {
         let command =
             "/usr/bin/env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin LC_ALL=C /bin/bash --noprofile --norc -c "
-            + ProcessIO.shellQuote(recoveryScript(commands: Commands()))
+            + ProcessIO.shellQuote(recoveryScript(commands: Commands(), modes: modes))
         return "do shell script " + ProcessIO.appleScriptQuote(command) + " with administrator privileges"
     }
 
@@ -95,14 +170,21 @@ public enum GuardProgram {
         export PATH=/usr/bin:/bin:/usr/sbin:/sbin
         export LC_ALL=C
         umask 077
+        [ "$#" = 8 ] || exit 20
         app_pid="$1"
         lease="$2"
         duration="$3"
         owner="$4"
+        b_low="$5"; b_high="$6"; c_low="$7"; c_high="$8"
+        case "$b_low:$b_high" in 0:-|1:-|0:0|0:1|1:0) ;; *) exit 20;; esac
+        case "$c_low:$c_high" in 0:-|1:-|0:0|0:1|1:0) ;; *) exit 20;; esac
+        original_modes="$b_low $b_high $c_low $c_high"
+        force_mode_restore=0
         pmset=\(ProcessIO.shellQuote(commands.pmset))
         ioreg=\(ProcessIO.shellQuote(commands.ioreg))
         lock=\(ProcessIO.shellQuote(commands.lock))
         \(lockFunctions)
+        \(energyFunctions)
         for number in "$app_pid" "$duration" "$owner"; do
             case "$number" in *[!0-9]*|'') exit 20;; esac
         done
@@ -156,6 +238,8 @@ public enum GuardProgram {
         power="$next_power"
         /bin/mkdir "$lock" || exit 25
         changed=0
+        energy_changed=0
+        low_power_applied=0
         deadline_pid=
         cleanup() {
             trap - EXIT
@@ -178,6 +262,7 @@ public enum GuardProgram {
                 # Preserve the lock if restoration could not be verified.
                 [ "$(flag)" = No ] || exit 30
             fi
+            if [ "$energy_changed" = 1 ]; then restore_modes || exit 32; fi
             # Restoring the flag may need a fresh closed-lid sleep request.
             if [ "$changed" = 1 ] && "$ioreg" -r -c IOPMrootDomain -d 1 | /usr/bin/grep -q '"AppleClamshellState" = Yes'; then
                 /bin/sleep 3
@@ -194,6 +279,7 @@ public enum GuardProgram {
         valid_lease || exit 23
         [ "$(/bin/ps -p "$app_pid" -o lstart=)" = "$app_identity" ] || exit 22
         [ "$(flag)" = No ] || exit 24
+        [ "$(read_modes)" = "$original_modes" ] || exit 28
         # Arm restoration before mutation so a signal in pmset still restores.
         changed=1
         "$pmset" -a disablesleep 1
@@ -215,18 +301,43 @@ public enum GuardProgram {
                 wait_flag Yes || break
                 power="$next_power"
             fi
+            request="${lease%/*}/low-power-request"
+            if [ "$low_power_applied" = 0 ] && [ -f "$request" ] && [ ! -L "$request" ]; then
+                request_owner=$(/usr/bin/stat -f %u "$request" 2>/dev/null) || break
+                request_size=$(/usr/bin/stat -f %z "$request" 2>/dev/null) || break
+                [ "$request_owner" = "$owner" ] || break
+                [ "$request_size" = 0 ] || break
+                valid_lease || break
+                [ "$(read_modes)" = "$original_modes" ] || break
+                if [ "$b_low" != 1 ] || [ "$c_low" != 1 ]; then
+                    energy_changed=1
+                    [ "$b_low" = 1 ] || set_mode -b 1 "$([ "$b_high" = - ] && printf -- - || printf 0)" || break
+                    valid_lease || break
+                    [ "$c_low" = 1 ] || set_mode -c 1 "$([ "$c_high" = - ] && printf -- - || printf 0)" || break
+                fi
+                current_modes=$(read_modes) || break
+                set -- $current_modes
+                [ "$1" = 1 ] && [ "$2" != 1 ] && [ "$3" = 1 ] && [ "$4" != 1 ] || break
+                low_power_applied=1
+            elif [ "$low_power_applied" = 1 ]; then
+                current_modes=$(read_modes) || break
+                set -- $current_modes
+                [ "$1" = 1 ] && [ "$2" != 1 ] && [ "$3" = 1 ] && [ "$4" != 1 ] || break
+            fi
             [ "$(flag)" = Yes ] || break
             /bin/sleep 1
         done
         """
     }
 
-    static func launchCommand(pid: Int32, lease: String, seconds: Int, uid: UInt32, program: String) -> String
-    {
+    static func launchCommand(
+        pid: Int32, lease: String, seconds: Int, uid: UInt32, modes: PowerModeSnapshot, program: String
+    ) -> String {
         let guardCommand =
             "/usr/bin/env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin LC_ALL=C /bin/bash --noprofile --norc -c "
             + ProcessIO.shellQuote(program)
             + " -- \(pid) " + ProcessIO.shellQuote(lease) + " \(seconds) \(uid)"
+            + " " + modes.arguments.map(ProcessIO.shellQuote).joined(separator: " ")
         return """
             set -eu
             # AppleScript's administrator context has no controlling console;
@@ -250,10 +361,13 @@ public enum GuardProgram {
             """
     }
 
-    public static func appleScript(pid: Int32, lease: String, seconds: Int, uid: UInt32) -> String {
+    public static func appleScript(
+        pid: Int32, lease: String, seconds: Int, uid: UInt32, modes: PowerModeSnapshot
+    ) -> String {
         "do shell script "
             + ProcessIO.appleScriptQuote(
-                launchCommand(pid: pid, lease: lease, seconds: seconds, uid: uid, program: script()))
+                launchCommand(
+                    pid: pid, lease: lease, seconds: seconds, uid: uid, modes: modes, program: script()))
             + " with administrator privileges"
     }
 }

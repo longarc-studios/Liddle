@@ -14,7 +14,7 @@ From the root of the repository, run:
 ./script/build_and_run.sh --build-only
 ```
 
-The test script runs 70 tests without requesting administrator access, changing
+The test script runs 96 tests without requesting administrator access, changing
 power settings, or dimming the display. The build command produces a locally
 signed app ZIP and verifies its signature without installing or launching it.
 
@@ -35,6 +35,20 @@ restoration, and a display worker that has not exited. Lifecycle tests exercise
 all seven states and require late or repeated authorization and recovery
 callbacks to belong to the operation that is still current.
 
+Power-mode fixtures exercise separate battery and charger baselines, settings
+that already have Low Power Mode enabled, activation drift, later external
+changes, partial writes, failed restoration, and explicit recovery. Malformed
+mode tokens must be rejected consistently by the Swift and shell parsers, while
+symlinked or nonempty request files cannot activate a power-mode change. A
+separate kernel-lock test checks that only one controller can own recovery
+preferences and that ownership is released when it closes.
+
+The sustained-heat policy is checked at the exact 30-second boundary, through
+short spikes, missed samples, clock errors, and Serious or Critical pressure
+before and after a request. Fake-clock worker tests check the empty request
+marker, confirmation timeout, and brightness restoration. These tests do not
+heat a physical Mac or establish a threshold in degrees.
+
 ### Generated inputs and concurrency
 
 The deterministic lifecycle tests check 262,144 events across 64 fixed seeds,
@@ -42,6 +56,10 @@ including invalid actions, stale operation IDs, repeated completions, and
 recovery. Other bounded cases cover 96 malformed numeric argument sets, 128
 quoted shell values, 512 lease ages, nine malformed battery-percentage tokens,
 and all twelve resource-completion combinations.
+
+Another 65,536 generated thermal observations across 32 fixed seeds check that
+only a continuous Warm interval can request Low Power Mode, while emergency
+cutoff remains immediate.
 
 Barrier-driven tests pause guard startup while another process changes the
 power flag, removes the lease, or terminates the parent. The guard must check
