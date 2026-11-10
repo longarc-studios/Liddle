@@ -95,7 +95,7 @@ alone, and temporary build directories are removed on exit. The app retains
 `com.longarc.Lids` as its bundle and guard identity across the Liddle rename;
 the internal executable remains `LidSession`.
 
-## Native session checks
+## Native session checks before the thermal feature
 
 The installed build was also exercised with real administrator approval and
 physical lid closure. These observations come from one Apple silicon Mac, with
@@ -115,6 +115,26 @@ normal sleep instead of continuing with an unverified display state. Brightness
 restoration was checked against the baseline captured by that session; later
 user or macOS adjustments were kept separate from that measurement.
 
+## Native Low Power Mode check
+
+Version 0.2.0 was installed and exercised with real administrator approval,
+using an empty request marker in the approved session to simulate the thermal
+worker's request without heating the Mac. Both battery and charger profiles
+changed from Low Power Mode off to on, and the app showed **Low Power Mode On**
+while the sleep override remained active.
+
+Ending the session restored both original profiles, normal sleep, and the
+captured brightness, then removed the guard lock and recovery baselines. This
+check was repeated after repairing a stale status label, and the final app
+returned to **Off** with the correct power-mode label. Source revision, runtime
+inputs, and binary identity were recorded for both runs.
+
+This verifies the native actuator and manual ending path on one Mac. The
+30-second trigger and brief-spike behavior remain fake-clock tests, while
+power-mode recovery, failure handling, and other cleanup triggers remain
+fixture tests. High Power Mode restoration has also been checked only in
+fixtures, since the local Mac does not expose that setting.
+
 ## Physical checks before a binary release
 
 The original local prototype was exercised with the lid closed on charger and
@@ -127,14 +147,14 @@ checks:
 - Exercise closed-lid sessions separately on charger and battery, including
   changes between the two power sources while a session is active.
 - Check timer expiry, **End session**, and normal quit, including the return to
-  normal sleep and the previous display brightness.
+  normal sleep, previous display brightness, and each saved power profile.
 - Check the lost-heartbeat path and explicit recovery in a controlled test,
   verifying that an unfinished cleanup prevents another session from starting.
 
-The final early-stop repair was rechecked in the installed app with the results
-above. Closed-lid expiry and explicit recovery were observed on the preceding
-build; repeat those paths and live power-source changes on the exact final
-build before distributing a ready-to-use binary. Serious and critical thermal
+The earlier lid tests do not qualify the new power-mode feature. Repeat the
+closed-lid, expiry, quit, recovery, and live power-source checks on the exact
+final build before distributing a ready-to-use binary, including cleanup after
+Low Power Mode has been enabled. Serious and critical thermal
 conditions remain simulated in tests, and no enclosed-bag safety or physical
 temperature threshold has been established.
 
