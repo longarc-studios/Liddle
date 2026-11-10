@@ -33,6 +33,7 @@ struct SessionView: View {
 
             VStack(spacing: 10) {
                 statusRow("thermometer.medium", "Thermal state", session.thermal)
+                statusRow("leaf", "Low Power Mode", session.powerMode)
                 statusRow("sun.min", "Built-in display", session.isActive ? "12%" : "Restores after session")
                 statusRow("battery.25percent", "Battery reserve", "Stops at 10%")
             }.font(.caption)
@@ -51,17 +52,17 @@ struct SessionView: View {
                 }.padding(.vertical, 5)
             }
             .buttonStyle(.borderedProminent)
-            .disabled(session.isBusy || session.needsRecovery)
+            .disabled(session.isBusy || session.needsRecovery || !session.canControl)
 
             if session.needsRecovery {
-                Button("Restore normal sleep & brightness") { session.recover() }
-                    .disabled(session.isBusy)
-                Text("If another keep-awake app is active, stop it first.")
+                Button("Restore sleep, brightness & power mode") { session.recover() }
+                    .disabled(session.isBusy || !session.canControl)
+                Text("Restores settings saved at session start. Stop other keep-awake tools first.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 
             Text(
-                "Stops for heat, timeout, or an unresponsive app. Thermal state is not a temperature reading. Avoid enclosed bags while running."
+                "Stops for serious heat, timeout, or an unresponsive app. Thermal state is not a temperature reading. Avoid enclosed bags while running."
             )
             .font(.caption).foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)

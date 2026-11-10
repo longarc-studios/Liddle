@@ -14,7 +14,7 @@ From the root of the repository, run:
 ./script/build_and_run.sh --build-only
 ```
 
-The test script runs 70 tests without requesting administrator access, changing
+The test script runs 101 tests without requesting administrator access, changing
 power settings, or dimming the display. The build command produces a locally
 signed app ZIP and verifies its signature without installing or launching it.
 
@@ -35,6 +35,20 @@ restoration, and a display worker that has not exited. Lifecycle tests exercise
 all seven states and require late or repeated authorization and recovery
 callbacks to belong to the operation that is still current.
 
+Power-mode fixtures exercise separate battery and charger baselines, settings
+that already have Low Power Mode enabled, activation drift, later external
+changes, partial writes, failed restoration, and explicit recovery. Malformed
+mode tokens must be rejected consistently by the Swift and shell parsers, while
+symlinked or nonempty request files cannot activate a power-mode change. A
+separate kernel-lock test checks that only one controller can own recovery
+preferences and that ownership is released when it closes.
+
+The sustained-heat policy is checked at the exact 30-second boundary, through
+short spikes, missed samples, clock errors, and Serious or Critical pressure
+before and after a request. Fake-clock worker tests check the empty request
+marker, confirmation timeout, and brightness restoration. These tests do not
+heat a physical Mac or establish a threshold in degrees.
+
 ### Generated inputs and concurrency
 
 The deterministic lifecycle tests check 262,144 events across 64 fixed seeds,
@@ -42,6 +56,10 @@ including invalid actions, stale operation IDs, repeated completions, and
 recovery. Other bounded cases cover 96 malformed numeric argument sets, 128
 quoted shell values, 512 lease ages, nine malformed battery-percentage tokens,
 and all twelve resource-completion combinations.
+
+Another 65,536 generated thermal observations across 32 fixed seeds check that
+only a continuous Warm interval can request Low Power Mode, while emergency
+cutoff remains immediate.
 
 Barrier-driven tests pause guard startup while another process changes the
 power flag, removes the lease, or terminates the parent. The guard must check
@@ -79,46 +97,52 @@ the internal executable remains `LidSession`.
 
 ## Native session checks
 
-The installed build was also exercised with real administrator approval and
-physical lid closure. These observations come from one Apple silicon Mac, with
-the tested binary checked against the reviewed runtime and build inputs:
+The local checks below were performed on one Apple silicon Mac, with the
+installed binary tied to its reviewed runtime and build inputs. Version 0.2.0
+was used for battery and charger closures, live power-source changes,
+cancellation, normal quit, and recovery after an abrupt app exit. Version 0.2.1
+changes the brightness cleanup order; manual ending, closed-lid expiry, and
+heartbeat loss were rechecked on that repaired build.
 
-| Check | Local observation |
-| --- | --- |
-| Administrator approval | Approval activated a session, while cancellation returned to Off without changing sleep or brightness. |
-| Charger lid closure | The Mac continued running through a 32-second active interval before a deliberate Quit. |
-| Battery lid closure | The Mac continued running through a 50-second closed-lid interval, with uninterrupted samples and the sleep override active throughout. |
-| End, expiry, and quit | Manual ending, a full five-minute timer, and quitting during a session restored normal sleep and the saved brightness, then released the guard lock. |
-| Unresponsive app | During a controlled 16-second UI pause, the independent guards restored sleep and the captured brightness before the UI resumed. |
+| Check | Local observation | Build |
+| --- | --- | --- |
+| Administrator approval and cancellation | Approval activated the session; cancellation returned to Off without changing sleep, brightness, or power profiles. | 0.2.0 |
+| Battery lid closure | A 79-second observed closed-lid interval had continuous samples, the sleep override active, and Low Power Mode on. | 0.2.0 |
+| Charger lid closure | A 134-second observed closed-lid interval had continuous samples, the sleep override active, and Low Power Mode on. | 0.2.0 |
+| Live power-source changes | Charger-to-battery and battery-to-charger transitions preserved the session, Low Power Mode, and captured baselines; the countdown continued. | 0.2.0 |
+| Manual ending | End restored both power profiles before the final brightness write, then cleared the lock and recovery state. | 0.2.1 |
+| Closed-lid expiry | Normal sleep returned after five minutes, with both power profiles and captured brightness restored; macOS recorded sleep and wake. | 0.2.0 on battery; 0.2.1 on charger |
+| Normal quit | Quitting during an active Low Power Mode session restored the captured settings and exited the app. | 0.2.0 |
+| Unresponsive app | During a controlled 16-second UI pause, independent guards restored sleep, brightness, and both power profiles before the UI resumed. | 0.2.1 |
+| Abrupt app exit and recovery | Independent guards restored settings after the verified UI process exited, and the app's approved recovery action cleared the retained recovery baselines. | 0.2.0 |
 
-Manual brightness controls were also exercised during a session. When macOS
-could not confirm the requested level, Liddle ended the session and restored
-normal sleep instead of continuing with an unverified display state. Brightness
-restoration was checked against the baseline captured by that session; later
-user or macOS adjustments were kept separate from that measurement.
+The root guard, thermal policy, controller, and active display-worker loop were
+checked to be unchanged across the cleanup repair. The 0.2.1 rechecks cover its
+new ordering: the display worker waits for power cleanup and settling before
+restoring brightness. A read-only trace captured the successful brightness
+receipt after power restoration, then observed the captured brightness remain
+stable for another 37 seconds. Closed-lid expiry also produced the restored
+brightness while the lid was still closed.
 
-## Physical checks before a binary release
+Each Low Power Mode check used an empty request marker in an approved session
+to simulate the thermal worker's request without heating the Mac. This exercises
+real power settings and physical lid behavior, while the 30-second thermal
+trigger and brief-spike behavior remain fake-clock tests. High Power Mode
+restoration remains fixture coverage because the local Mac does not expose
+that setting.
 
-The original local prototype was exercised with the lid closed on charger and
-battery, but an earlier build's results do not qualify a later build or another
-Mac. Record the exact source revision and built binary when repeating these
-checks:
+## Qualification before a binary release
 
-- Cancel the administrator prompt and verify that sleep and brightness remain
-  unchanged, then approve a new session and verify **On** and display dimming.
-- Exercise closed-lid sessions separately on charger and battery, including
-  changes between the two power sources while a session is active.
-- Check timer expiry, **End session**, and normal quit, including the return to
-  normal sleep and the previous display brightness.
-- Check the lost-heartbeat path and explicit recovery in a controlled test,
-  verifying that an unfinished cleanup prevents another session from starting.
+These results describe specific routes on one Mac, with their tested builds
+listed above. Repeat the full matrix on the exact release binary after runtime
+changes, and extend it to the hardware and macOS versions that will be supported.
+Keep restoration measurements tied to the worker's completion; a later user or
+macOS brightness adjustment should not be mistaken for the app's restoration
+result.
 
-The final early-stop repair was rechecked in the installed app with the results
-above. Closed-lid expiry and explicit recovery were observed on the preceding
-build; repeat those paths and live power-source changes on the exact final
-build before distributing a ready-to-use binary. Serious and critical thermal
-conditions remain simulated in tests, and no enclosed-bag safety or physical
-temperature threshold has been established.
+Serious and critical heat, low-battery exhaustion, failed privileged power
+commands, and malformed recovery settings remain simulated. There is no
+enclosed-bag safety claim or physical temperature threshold in degrees.
 
 Developer ID signing, notarization, clean-machine installation, Intel execution,
 and a broader macOS compatibility matrix are also unqualified. The repository

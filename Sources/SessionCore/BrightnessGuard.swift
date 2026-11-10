@@ -26,8 +26,13 @@ public enum BrightnessGuard {
     static func run(
         lease: URL, seconds: Int, appPID: Int32,
         makeDisplay: () throws -> BrightnessDevice,
-        thermal: () -> ProcessInfo.ThermalState
+        thermal: () -> ProcessInfo.ThermalState,
+        uptime: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+        pause: (TimeInterval) -> Void = { Thread.sleep(forTimeInterval: $0) },
+        lowPowerEnabled: () -> Bool = { ProcessInfo.processInfo.isLowPowerModeEnabled },
+        powerCleanup: () throws -> Void = { try BrightnessGuard.waitForPowerCleanup() }
     ) -> Int32 {
+        guard (1...3600).contains(seconds), appPID > 1 else { return 2 }
         let folder = lease.deletingLastPathComponent()
         let reason = folder.appendingPathComponent("reason")
         func report(_ text: String, to name: String) {
@@ -37,8 +42,10 @@ public enum BrightnessGuard {
         var display: BrightnessDevice?
         defer {
             if let original, let display {
+                let cleanup = Result { try powerCleanup() }
                 do {
                     try display.write(original)
+                    try cleanup.get()
                     report("restored", to: "display-restored")
                 } catch { report(error.localizedDescription, to: "display-error") }
             }
@@ -55,13 +62,41 @@ public enum BrightnessGuard {
             }
             try controller.write(SessionPolicy.brightness)
             report("ready", to: "display-ready")
-            let deadline = ProcessInfo.processInfo.systemUptime + Double(seconds)
+            let started = uptime()
+            guard started.isFinite, started >= 0 else {
+                throw SessionError("Thermal monitoring could not read a reliable clock.")
+            }
+            let deadline = started + Double(seconds)
+            var policy = ThermalPowerPolicy()
+            var requestedAt: TimeInterval?
             while SessionPolicy.leaseIsFresh(at: lease), kill(appPID, 0) == 0 {
-                if !SessionPolicy.thermalAllowsSession(thermal()) {
-                    try? "Mac became too warm".write(to: reason, atomically: true, encoding: .utf8)
+                let now = uptime()
+                let pressure = thermal()
+                let action = policy.observe(pressure, at: now)
+                if action == .endSession {
+                    let message =
+                        SessionPolicy.thermalAllowsSession(pressure)
+                        ? "Thermal monitoring lost reliable timing" : "Mac became too warm"
+                    try? message.write(to: reason, atomically: true, encoding: .utf8)
                     break
                 }
-                if ProcessInfo.processInfo.systemUptime >= deadline {
+                switch action {
+                case .requestLowPower:
+                    let request = folder.appendingPathComponent("low-power-request")
+                    let descriptor = open(
+                        request.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+                    guard descriptor >= 0 else { throw SessionError("Could not request Low Power Mode.") }
+                    guard close(descriptor) == 0 else {
+                        throw SessionError("Could not finish requesting Low Power Mode.")
+                    }
+                    requestedAt = now
+                case .none, .endSession:
+                    break
+                }
+                if let requestedAt, now - requestedAt >= 5, !lowPowerEnabled() {
+                    throw SessionError("Low Power Mode could not be confirmed. The session is ending.")
+                }
+                if now >= deadline {
                     try? "Timer finished".write(to: reason, atomically: true, encoding: .utf8)
                     break
                 }
@@ -71,7 +106,7 @@ public enum BrightnessGuard {
                 {
                     try controller.write(SessionPolicy.brightness)
                 }
-                Thread.sleep(forTimeInterval: 1)
+                pause(1)
             }
             try? FileManager.default.removeItem(at: lease)
             return 0
@@ -80,5 +115,25 @@ public enum BrightnessGuard {
             try? FileManager.default.removeItem(at: lease)
             return 1
         }
+    }
+
+    static func waitForPowerCleanup(
+        lockPresent: () -> Bool = {
+            FileManager.default.fileExists(atPath: GuardProgram.lockPath)
+        },
+        pause: (TimeInterval) -> Void = { Thread.sleep(forTimeInterval: $0) }
+    ) throws {
+        for _ in 0..<150 {
+            if !lockPresent() {
+                // Power-mode changes can animate brightness after pmset returns.
+                pause(0.5)
+                guard !lockPresent() else {
+                    throw SessionError("Power cleanup changed. Use the restore button.")
+                }
+                return
+            }
+            pause(0.1)
+        }
+        throw SessionError("Power cleanup was not confirmed. Use the restore button.")
     }
 }
