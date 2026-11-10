@@ -18,6 +18,7 @@ flowchart TB
     Intent -->|fixed AppleScript| Approval[macOS administrator approval]
     Approval --> PowerGuard[Power guard or recovery]
     PowerGuard --> Lock[Exclusive root lock and process identity]
+    Lock -->|released before brightness restoration| DisplayGuard
     PowerGuard --> Power[pmset and I/O Registry]
     Controller -->|fixed helper arguments| DisplayGuard[User display and thermal guard]
     HelperCLI[Validated helper CLI] --> DisplayGuard
