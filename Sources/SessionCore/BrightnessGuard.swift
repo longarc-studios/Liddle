@@ -29,7 +29,8 @@ public enum BrightnessGuard {
         thermal: () -> ProcessInfo.ThermalState,
         uptime: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
         pause: (TimeInterval) -> Void = { Thread.sleep(forTimeInterval: $0) },
-        lowPowerEnabled: () -> Bool = { ProcessInfo.processInfo.isLowPowerModeEnabled }
+        lowPowerEnabled: () -> Bool = { ProcessInfo.processInfo.isLowPowerModeEnabled },
+        powerCleanup: () throws -> Void = { try BrightnessGuard.waitForPowerCleanup() }
     ) -> Int32 {
         guard (1...3600).contains(seconds), appPID > 1 else { return 2 }
         let folder = lease.deletingLastPathComponent()
@@ -41,8 +42,10 @@ public enum BrightnessGuard {
         var display: BrightnessDevice?
         defer {
             if let original, let display {
+                let cleanup = Result { try powerCleanup() }
                 do {
                     try display.write(original)
+                    try cleanup.get()
                     report("restored", to: "display-restored")
                 } catch { report(error.localizedDescription, to: "display-error") }
             }
@@ -112,5 +115,25 @@ public enum BrightnessGuard {
             try? FileManager.default.removeItem(at: lease)
             return 1
         }
+    }
+
+    static func waitForPowerCleanup(
+        lockPresent: () -> Bool = {
+            FileManager.default.fileExists(atPath: GuardProgram.lockPath)
+        },
+        pause: (TimeInterval) -> Void = { Thread.sleep(forTimeInterval: $0) }
+    ) throws {
+        for _ in 0..<150 {
+            if !lockPresent() {
+                // Power-mode changes can animate brightness after pmset returns.
+                pause(0.5)
+                guard !lockPresent() else {
+                    throw SessionError("Power cleanup changed. Use the restore button.")
+                }
+                return
+            }
+            pause(0.1)
+        }
+        throw SessionError("Power cleanup was not confirmed. Use the restore button.")
     }
 }

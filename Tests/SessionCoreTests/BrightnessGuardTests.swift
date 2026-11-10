@@ -9,13 +9,42 @@ private final class FakeDisplay: BrightnessDevice {
     var writes: [Float] = []
     var rejectDim = false
     var rejectRestore = false
+    var beforeRestore: (() -> Void)?
     func read() throws -> Float { value }
     func write(_ value: Float) throws {
+        if value != SessionPolicy.brightness { beforeRestore?() }
         if rejectDim && value == SessionPolicy.brightness { throw SessionError("Dimming rejected") }
         if rejectRestore && value != SessionPolicy.brightness { throw SessionError("Restoration rejected") }
         self.value = value
         writes.append(value)
     }
+}
+
+@Test func brightnessRestorationFollowsPowerModeCleanup() throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(
+        "liddle-restoration-order-test.\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let lease = folder.appendingPathComponent("lease")
+    try Data().write(to: lease)
+    let display = FakeDisplay()
+    var powerModePending = true
+    var checks = 0
+    display.beforeRestore = { #expect(!powerModePending) }
+    _ = BrightnessGuard.run(
+        lease: lease, seconds: 30, appPID: getpid(), makeDisplay: { display },
+        thermal: {
+            checks += 1
+            return checks == 1 ? .nominal : .serious
+        },
+        powerCleanup: {
+            #expect(!FileManager.default.fileExists(atPath: lease.path))
+            powerModePending = false
+            display.value += 0.04
+        })
+    #expect(!powerModePending)
+    #expect(display.value == 0.52)
+    #expect(FileManager.default.fileExists(atPath: folder.appendingPathComponent("display-restored").path))
 }
 
 @Test func initialThermalPressureNeverDimsTheDisplay() throws {
@@ -32,6 +61,63 @@ private final class FakeDisplay: BrightnessDevice {
     #expect(result == 1)
     #expect(!display.writes.contains(SessionPolicy.brightness))
     #expect(!FileManager.default.fileExists(atPath: lease.path))
+}
+
+@Test func powerCleanupWaitsForReleaseAndDisplaySettling() throws {
+    var elapsed = 0.0
+    var settledAfterRelease = false
+    try BrightnessGuard.waitForPowerCleanup(
+        lockPresent: { elapsed < 0.3 },
+        pause: { seconds in
+            if seconds >= 0.5 { settledAfterRelease = elapsed >= 0.3 }
+            elapsed += seconds
+        })
+    #expect(settledAfterRelease)
+    #expect(elapsed >= 0.79 && elapsed < 1)
+}
+
+@Test func powerCleanupWaitHasAFiniteLimit() {
+    var elapsed = 0.0
+    #expect(throws: (any Error).self) {
+        try BrightnessGuard.waitForPowerCleanup(
+            lockPresent: { true }, pause: { elapsed += $0 })
+    }
+    #expect(elapsed > 0 && elapsed <= 15.1)
+}
+
+@Test func anotherGuardDuringSettlingCannotConfirmCleanup() {
+    var checks = 0
+    #expect(throws: (any Error).self) {
+        try BrightnessGuard.waitForPowerCleanup(
+            lockPresent: {
+                checks += 1
+                return checks > 1
+            }, pause: { _ in })
+    }
+}
+
+@Test func failedPowerCleanupRestoresBrightnessWithoutClearingRecovery() throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(
+        "liddle-power-cleanup-test.\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let lease = folder.appendingPathComponent("lease")
+    try Data().write(to: lease)
+    let display = FakeDisplay()
+    var checks = 0
+    _ = BrightnessGuard.run(
+        lease: lease, seconds: 30, appPID: getpid(), makeDisplay: { display },
+        thermal: {
+            checks += 1
+            return checks == 1 ? .nominal : .serious
+        },
+        powerCleanup: { throw SessionError("Power cleanup not confirmed") })
+    #expect(display.value == 0.52)
+    #expect(!FileManager.default.fileExists(atPath: lease.path))
+    #expect(!FileManager.default.fileExists(atPath: folder.appendingPathComponent("display-restored").path))
+    #expect(
+        try String(contentsOf: folder.appendingPathComponent("display-error"), encoding: .utf8)
+            == "Power cleanup not confirmed")
 }
 
 @Test func staleBrightnessLeaseNeverOpensTheDisplay() throws {

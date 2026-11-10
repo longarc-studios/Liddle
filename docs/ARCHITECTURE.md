@@ -116,6 +116,13 @@ retains a separate baseline for interrupted restoration, and a delayed display
 worker prevents recovery from declaring success or allowing another session to
 start.
 
+During cleanup, the display worker waits for the power guard to release its
+lock and allows the power-mode display transition to settle before restoring
+and verifying brightness. This ordering keeps macOS's Low Power Mode adjustment
+from superseding an earlier brightness restoration. The wait is bounded to
+15 seconds; if power cleanup cannot be confirmed, brightness is still restored
+as a best effort, while the missing success receipt keeps recovery required.
+
 ## Sustained heat and power modes
 
 The thermal worker observes macOS thermal pressure once per second and uses a
