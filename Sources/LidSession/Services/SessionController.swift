@@ -273,6 +273,7 @@ final class SessionController: ObservableObject {
         guard let folder else { return }
         try? FileManager.default.removeItem(at: folder)
         self.folder = nil
+        updateStatus()
     }
 
     private func stopMonitoring() {
