@@ -11,7 +11,13 @@ APP_BUILD_DIR="$(mktemp -d "${TMPDIR:-/private/tmp}/Liddle-build.XXXXXX")"
 NEXT_PARENT=""
 cleanup() {
   /bin/rm -rf "$APP_BUILD_DIR"
-  if [ -n "$NEXT_PARENT" ]; then /bin/rm -rf "$NEXT_PARENT"; fi
+  if [ -n "$NEXT_PARENT" ]; then
+    if [ -d "$NEXT_PARENT/Previous.saved" ]; then
+      echo "Previous app retained at $NEXT_PARENT/Previous.saved" >&2
+    else
+      /bin/rm -rf "$NEXT_PARENT"
+    fi
+  fi
 }
 trap cleanup EXIT
 export CLANG_MODULE_CACHE_PATH="$APP_BUILD_DIR/ModuleCache"
@@ -20,32 +26,28 @@ STAGED_APP="$APP_BUILD_DIR/Liddle.app"
 APP_DIR="${LIDDLE_APP_DIR:-$HOME/Applications}"
 case "$APP_DIR" in /*) ;; *) echo "LIDDLE_APP_DIR must be an absolute path." >&2; exit 2;; esac
 APP_BUNDLE="$APP_DIR/Liddle.app"
-is_running() {
-  local processes
+inspect_processes() {
   if ! processes="$(/bin/ps -axo comm=)"; then
-    echo "Cannot inspect the existing app. Refusing to replace it." >&2
+    echo "Cannot inspect running apps. Installation stopped." >&2
     exit 1
   fi
-  printf '%s\n' "$processes" | /usr/bin/grep -Fx "$APP_BUNDLE/Contents/MacOS/LidSession" >/dev/null
 }
 
-# Packaging must never interrupt an installed app or an active session.
-# Only stop this exact installation when it is going to be replaced.
-if [ "$MODE" != --build-only ] && is_running; then
-  /usr/bin/osascript -e 'tell application id "com.longarc.Lids" to quit' >/dev/null 2>&1 || true
-  for attempt in {1..20}; do
-    is_running || break
-    /bin/sleep 1
-  done
-  if is_running; then
-    echo "Liddle is still restoring. End its session before rebuilding." >&2
+require_idle() {
+  inspect_processes
+  if [[ "$processes" =~ /LidSession($|[[:space:]]) ]] || [ -e /private/var/db/com.longarc.Lids.guard ]; then
+    echo "End the session and quit all copies of Liddle before installing." >&2
     exit 1
   fi
-fi
+}
+
+if [ "$MODE" != --build-only ]; then require_idle; fi
 
 swift build --disable-sandbox --scratch-path "$APP_BUILD_DIR" -c release
 BUILD_BINARY="$(swift build --disable-sandbox --scratch-path "$APP_BUILD_DIR" -c release --show-bin-path)/LidSession"
-mkdir -p "$STAGED_APP/Contents/MacOS"
+mkdir -p "$STAGED_APP/Contents/MacOS" "$STAGED_APP/Contents/Resources" "$APP_BUILD_DIR/Liddle.iconset"
+swift script/icon.swift Resources/Liddle.svg "$APP_BUILD_DIR/Liddle.iconset"
+/usr/bin/iconutil -c icns -o "$STAGED_APP/Contents/Resources/Liddle.icns" "$APP_BUILD_DIR/Liddle.iconset"
 cp "$BUILD_BINARY" "$STAGED_APP/Contents/MacOS/LidSession"
 cat > "$STAGED_APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -54,23 +56,24 @@ cat > "$STAGED_APP/Contents/Info.plist" <<'PLIST'
 <key>CFBundleExecutable</key><string>LidSession</string>
 <key>CFBundleIdentifier</key><string>com.longarc.Lids</string>
 <key>CFBundleName</key><string>Liddle</string>
+<key>CFBundleIconFile</key><string>Liddle.icns</string>
 <key>CFBundleDisplayName</key><string>Liddle</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.2.1</string>
-<key>CFBundleVersion</key><string>3</string>
+<key>CFBundleShortVersionString</key><string>0.3.0</string>
+<key>CFBundleVersion</key><string>4</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSPrincipalClass</key><string>NSApplication</string>
 </dict></plist>
 PLIST
-# Stage outside synced Documents to keep File Provider metadata out of signatures.
-# This local ad-hoc signature is not Developer ID signing or notarization.
+# Sign in temporary storage to avoid synced-folder metadata.
 /usr/bin/codesign --force --sign - "$STAGED_APP"
 /usr/bin/codesign --verify --deep --strict "$STAGED_APP"
 if [ "$MODE" = --build-only ]; then
   mkdir -p "$ROOT_DIR/dist"
-  /usr/bin/ditto -c -k --norsrc --keepParent "$STAGED_APP" "$ROOT_DIR/dist/Liddle.zip"
+  /usr/bin/ditto -c -k --norsrc --keepParent "$STAGED_APP" "$APP_BUILD_DIR/Liddle.zip"
+  /bin/mv "$APP_BUILD_DIR/Liddle.zip" "$ROOT_DIR/dist/Liddle.zip"
   echo "$ROOT_DIR/dist/Liddle.zip"
   exit 0
 fi
@@ -87,28 +90,36 @@ NEXT_PARENT="$(mktemp -d "$APP_DIR/.Liddle-stage.XXXXXX")"
 NEXT_APP="$NEXT_PARENT/Liddle.app"
 /usr/bin/ditto --norsrc "$STAGED_APP" "$NEXT_APP"
 /usr/bin/codesign --verify --deep --strict "$NEXT_APP"
+require_idle
+PREVIOUS="$NEXT_PARENT/Previous.saved"
 if [ -e "$APP_BUNDLE" ]; then
-  mv "$APP_BUNDLE" "$APP_BUILD_DIR/Previous Liddle.app"
+  /bin/mv "$APP_BUNDLE" "$PREVIOUS"
 fi
-if ! mv "$NEXT_APP" "$APP_BUNDLE"; then
-  if [ -e "$APP_BUILD_DIR/Previous Liddle.app" ]; then
-    mv "$APP_BUILD_DIR/Previous Liddle.app" "$APP_BUNDLE"
-  fi
+if ! /bin/mv "$NEXT_APP" "$APP_BUNDLE"; then
+  if [ -d "$PREVIOUS" ]; then /bin/mv "$PREVIOUS" "$APP_BUNDLE"; fi
   exit 1
 fi
-/bin/rmdir "$NEXT_PARENT"
-NEXT_PARENT=""
-case "$MODE" in
-  run) /usr/bin/open "$APP_BUNDLE" ;;
-  --verify)
-    /usr/bin/open "$APP_BUNDLE"
-    /bin/sleep 2
-    is_running
-    echo "Build and launch verified: $APP_BUNDLE"
-    ;;
-  --debug) /usr/bin/lldb -- "$APP_BUNDLE/Contents/MacOS/LidSession" ;;
-  --logs|--telemetry)
-    /usr/bin/open "$APP_BUNDLE"
-    /usr/bin/log stream --info --style compact --predicate 'process == "LidSession"'
-    ;;
-esac
+
+if [ "$MODE" = --debug ]; then
+  /usr/bin/lldb -- "$APP_BUNDLE/Contents/MacOS/LidSession"
+else
+  /usr/bin/open "$APP_BUNDLE" || true
+  /bin/sleep 2
+  inspect_processes
+  if ! /usr/bin/grep -Fxq "$APP_BUNDLE/Contents/MacOS/LidSession" <<< "$processes"; then
+    echo "Launch verification failed." >&2
+    if [ -d "$PREVIOUS" ]; then
+      require_idle
+      /bin/mv "$APP_BUNDLE" "$NEXT_APP"
+      /bin/mv "$PREVIOUS" "$APP_BUNDLE"
+      echo "The previous version was restored." >&2
+    fi
+    exit 1
+  fi
+  echo "Build and launch verified: $APP_BUNDLE"
+fi
+
+if [ -d "$PREVIOUS" ]; then /bin/mv "$PREVIOUS" "$APP_BUILD_DIR/Previous.saved"; fi
+if [ "$MODE" = --logs ] || [ "$MODE" = --telemetry ]; then
+  /usr/bin/log stream --info --style compact --predicate 'process == "LidSession"'
+fi

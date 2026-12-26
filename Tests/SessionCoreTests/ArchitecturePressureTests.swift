@@ -159,6 +159,14 @@ struct ArchitecturePressureTests {
         #expect(!output.contains("BUILD_REACHED"))
     }
 
+    @Test func installationRefusesAnOpenCopyAtAnotherPath() throws {
+        let (status, output) = try probeBuildInspection(
+            mode: "--verify",
+            inspectionCommand: "/usr/bin/printf '/archive/Lids.app/Contents/MacOS/LidSession'")
+        #expect(status != 0)
+        #expect(!output.contains("BUILD_REACHED"))
+    }
+
     @Test func packagingDoesNotRequireProcessInspection() throws {
         let (status, output) = try probeBuildInspection(mode: "--build-only", inspectionCommand: "/bin/false")
         #expect(status == 0)
