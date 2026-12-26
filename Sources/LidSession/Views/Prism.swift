@@ -109,10 +109,10 @@ struct Prism: NSViewRepresentable {
                 float edge = exp(-1.6 * abs(rim - 0.85));
                 // Offset the three reflected highlights across the curved bevel.
                 float3 offsets = float3(-1.0, 0.0, 1.0) * (angle > 0.0 ? 1.0 : -1.0);
-                float3 band = (rim - 3.8 - offsets * 1.65 - 5.5 * side) / 2.0;
+                float3 band = (rim - 3.8 - offsets * 1.65 - 5.5 * side) / 2.5;
                 float3 caustic = exp(-band * band) * key;
-                float3 specular = (0.12 + key * 0.88) * (edge + 0.24 * bevel);
-                float3 rgb = saturate(specular + 0.50 * caustic);
+                float3 specular = (0.07 + key * 0.42) * (edge + 0.22 * bevel);
+                float3 rgb = saturate(specular + 0.30 * caustic);
                 return float4(rgb, max(rgb.r, max(rgb.g, rgb.b)));
             }
             """

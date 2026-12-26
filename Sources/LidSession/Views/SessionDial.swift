@@ -13,19 +13,18 @@ struct SessionDial: View {
 
     var body: some View {
         ZStack {
-            Circle().fill(.black.opacity(0.24))
-                .overlay(Circle().strokeBorder(.white.opacity(0.07)))
+            Circle().fill(.black.opacity(0.22))
             Circle()
                 .inset(by: 17)
                 .fill(
                     LinearGradient(
-                        colors: [.white.opacity(0.10), .clear, .black.opacity(0.15)],
+                        colors: [.white.opacity(0.055), .clear, .black.opacity(0.075)],
                         startPoint: .topLeading, endPoint: .bottomTrailing)
                 )
                 .overlay(
                     Circle().inset(by: 17).strokeBorder(
                         LinearGradient(
-                            colors: [.white.opacity(0.38), .white.opacity(0.02), .white.opacity(0.14)],
+                            colors: [.white.opacity(0.16), .white.opacity(0.02), .white.opacity(0.08)],
                             startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.7))
             if !opaque && contrast == .standard {
                 Prism(trackPointer: !reduceMotion)
@@ -65,9 +64,9 @@ struct SessionDial: View {
                 Circle().trim(from: 0, to: fraction)
                     .stroke(.white, style: StrokeStyle(lineWidth: 2, lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                    .shadow(color: .white.opacity(0.55), radius: 5)
+                    .shadow(color: .white.opacity(0.2), radius: 3)
                 Circle().fill(.white).frame(width: 6, height: 6)
-                    .shadow(color: .white, radius: 4)
+                    .shadow(color: .white.opacity(0.3), radius: 3)
                     .offset(y: -100).rotationEffect(.degrees(360 * fraction))
             }
         }

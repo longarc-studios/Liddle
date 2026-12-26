@@ -8,13 +8,12 @@ struct SessionView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
 
-    private var secondary: Color { .white.opacity(contrast == .increased ? 1 : 0.86) }
+    private var secondary: Color { .white.opacity(contrast == .increased ? 1 : 0.89) }
     private var idle: Bool { session.phase == .idle }
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 7) {
-                Image(systemName: "laptopcomputer").font(.system(size: 16, weight: .medium))
                 Text("Liddle").font(.system(size: 16, weight: .semibold))
                     .help(
                         "Liddle "
@@ -26,7 +25,6 @@ struct SessionView: View {
                 Text(session.canControl ? session.phase.title : "Read only")
                     .font(.system(size: 12, weight: .medium)).foregroundStyle(secondary)
             }
-            .shadow(color: .black.opacity(0.4), radius: 2, y: 1)
 
             SessionDial(
                 seconds: session.isActive ? session.remaining : session.minutes * 60,
@@ -39,7 +37,6 @@ struct SessionView: View {
             Text(session.detail)
                 .font(.system(size: 12)).foregroundStyle(secondary)
                 .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-                .shadow(color: .black.opacity(0.48), radius: 2, y: 1)
                 .padding(.vertical, 13)
 
             mainAction
@@ -48,13 +45,12 @@ struct SessionView: View {
                     .buttonStyle(.plain).foregroundStyle(.white).padding(.top, 12)
             }
 
-            VStack(spacing: 10) {
-                row("thermometer.medium", "Thermal pressure", session.thermal)
-                row("leaf", "Low Power Mode", session.powerMode)
-                row("sun.min", "Built-in display", session.isActive ? "12%" : "12% in session")
-                row("battery.25percent", "Battery cutoff", "10%")
+            VStack(spacing: 11) {
+                row("Thermal pressure", session.thermal)
+                row("Low Power Mode", session.powerMode)
+                row("Built-in display", session.isActive ? "12%" : "12% in session")
+                row("Battery cutoff", "10%")
             }
-            .shadow(color: .black.opacity(0.45), radius: 2, y: 1)
             .padding(.vertical, 19)
 
             HStack {
@@ -64,7 +60,6 @@ struct SessionView: View {
                     .buttonStyle(.plain).keyboardShortcut("q")
             }
             .font(.system(size: 11, weight: .medium)).foregroundStyle(secondary)
-            .shadow(color: .black.opacity(0.48), radius: 2, y: 1)
             .padding(.top, 9)
         }
         .padding(.horizontal, 24).padding(.top, 17).padding(.bottom, 18)
@@ -73,15 +68,21 @@ struct SessionView: View {
         .foregroundStyle(.white)
         .background {
             ZStack {
-                if !opaque { WindowGlass() }
-                LinearGradient(
-                    colors: [.black.opacity(0.15), .black.opacity(0.33)],
-                    startPoint: .topLeading, endPoint: .bottomTrailing
-                )
-                .background(opaque ? Color(white: 0.12) : Color.clear)
-                RadialGradient(
-                    colors: [.white.opacity(0.075), .clear],
-                    center: UnitPoint(x: 0.10, y: 0), startRadius: 0, endRadius: 310)
+                if opaque || contrast == .increased {
+                    Color(white: 0.12)
+                } else {
+                    WindowGlass()
+                    LinearGradient(
+                        colors: [
+                            Color(red: 0.02, green: 0.04, blue: 0.085).opacity(0.36),
+                            .black.opacity(0.43),
+                            Color(red: 0.055, green: 0.04, blue: 0.03).opacity(0.47),
+                        ],
+                        startPoint: .topLeading, endPoint: .bottomTrailing)
+                    RadialGradient(
+                        colors: [.white.opacity(0.04), .clear],
+                        center: UnitPoint(x: 0.34, y: 0.18), startRadius: 0, endRadius: 240)
+                }
             }.ignoresSafeArea()
         }
         .preferredColorScheme(.dark)
@@ -102,7 +103,7 @@ struct SessionView: View {
                         .overlay(alignment: .bottom) {
                             if selected {
                                 Circle().fill(.white).frame(width: 4, height: 4)
-                                    .shadow(color: .white.opacity(0.9), radius: 4)
+                                    .shadow(color: .white.opacity(0.3), radius: 2)
                             }
                         }
                         .contentShape(Rectangle())
@@ -133,28 +134,24 @@ struct SessionView: View {
         } label: {
             HStack(spacing: 8) {
                 if session.isBusy {
-                    ProgressView().controlSize(.small)
-                } else if !session.needsRecovery {
-                    Image(systemName: session.isActive ? "stop.fill" : "play.fill")
-                        .font(.system(size: 13)).accessibilityHidden(true)
+                    ProgressView().controlSize(.small).colorScheme(.light).accessibilityHidden(true)
                 }
-                Text(actionTitle).font(.system(size: 18, weight: .semibold))
+                Text(actionTitle).font(.system(size: 15, weight: .semibold))
             }
-            .frame(maxWidth: .infinity, minHeight: 46)
+            .foregroundStyle(Color(white: 0.09))
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(
+                .white.opacity(opaque || contrast == .increased ? 1 : 0.88),
+                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+            )
             .contentShape(Rectangle())
-            .background {
-                EllipticalGradient(
-                    colors: [.white.opacity(0.11), .clear],
-                    center: .center, startRadiusFraction: 0, endRadiusFraction: 0.5)
-            }
         }
         .buttonStyle(FloatingControl())
         .disabled(session.isBusy || !session.canControl)
     }
 
-    private func row(_ symbol: String, _ label: String, _ value: String) -> some View {
-        HStack(spacing: 9) {
-            Image(systemName: symbol).frame(width: 17).foregroundStyle(.white).accessibilityHidden(true)
+    private func row(_ label: String, _ value: String) -> some View {
+        HStack {
             Text(label).foregroundStyle(secondary)
             Spacer()
             Text(value).fontWeight(.medium)
@@ -168,9 +165,10 @@ private struct FloatingControl: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
+            .compositingGroup()
             .shadow(
-                color: .black.opacity(0.55), radius: configuration.isPressed ? 1 : 4,
-                y: configuration.isPressed ? 0 : 2
+                color: .black.opacity(0.16), radius: configuration.isPressed ? 0 : 3,
+                y: configuration.isPressed ? 0 : 1
             )
             .opacity(!enabled ? 0.62 : configuration.isPressed ? 0.8 : 1)
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
