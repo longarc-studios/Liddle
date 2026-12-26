@@ -7,10 +7,10 @@ import SessionCore
 final class SessionController: ObservableObject {
     static let shared = SessionController()
     @Published private(set) var lifecycle = SessionLifecycle()
-    @Published private(set) var detail = "Normal sleep is allowed."
+    @Published private(set) var detail = "Keep this Mac awake with the lid closed."
     @Published private(set) var remaining = 0
     @Published private(set) var thermal = "Normal"
-    @Published private(set) var powerMode = "After 30s Warm"
+    @Published private(set) var powerMode = "After 30s of warmth"
     @Published var minutes = 15
 
     @Published private(set) var canKeepBrightness = false
@@ -84,7 +84,7 @@ final class SessionController: ObservableObject {
             : (folder.map {
                 FileManager.default.fileExists(atPath: $0.appendingPathComponent("low-power-request").path)
             } == true
-                ? "Starting" : "After 30s Warm")
+                ? "Starting" : "After 30s of warmth")
         if mode != powerMode { powerMode = mode }
     }
 
@@ -214,7 +214,7 @@ final class SessionController: ObservableObject {
                 brightnessGuard?.isRunning == true
             {
                 lifecycle.activate(for: operation)
-                detail = "Lid-close override verified · display at 12%"
+                detail = "You can close the lid now."
             } else if uptime - transitionStartedAt > 10 {
                 end(reason: "Could not verify activation. Sleep is being restored.")
             }
@@ -336,7 +336,7 @@ final class SessionController: ObservableObject {
         canKeepBrightness = canKeepCurrentBrightness()
         if canKeepBrightness {
             detail =
-                "Sleep and power modes are back to normal. Keep this brightness or restore the saved settings."
+                "Sleep and power modes are restored. Keep this brightness or restore the saved settings."
         }
     }
 
