@@ -18,7 +18,15 @@ directory, set `LIDDLE_APP_DIR` to an absolute path and run
 `./script/build_and_run.sh --verify` with all copies closed. The installer checks
 the running path after launch. Local verification says nothing about hosted CI.
 
-## Hardware checks for each new build
+## Liddle 0.3.0 on one Apple silicon Mac
+
+On charger power, build 7 kept a local job running during 41 seconds with the
+lid closed. The lid was reopened before the five-minute timer expired.
+Build 8 changed the countdown display and its accessibility label. A second
+session on build 8 ended manually. Both sessions restored normal sleep and
+the original brightness. Both power profiles matched their starting values.
+
+## Checking another Mac
 
 Record the binary version, Mac model and macOS version. Note brightness and
 both power profiles before testing. Use an attended Mac with good ventilation.
