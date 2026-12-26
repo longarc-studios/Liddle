@@ -40,7 +40,6 @@ struct SessionDial: View {
                     Text(time)
                         .font(.system(size: 49, weight: .light))
                         .monospacedDigit().tracking(-1.8)
-                        .contentTransition(.numericText(countsDown: running))
                     Text(running ? "REMAINING" : "DURATION")
                         .font(.system(size: 9, weight: .semibold)).tracking(2)
                         .foregroundStyle(.white.opacity(0.72))
@@ -71,9 +70,12 @@ struct SessionDial: View {
             }
         }
         .frame(width: 200, height: 200)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.28), value: seconds)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(recovery ? "Recovery" : running ? "Time remaining" : "Session duration")
-        .accessibilityValue(recovery ? "" : "\(seconds / 60) minutes, \(seconds % 60) seconds")
+        .accessibilityValue(
+            recovery
+                ? ""
+                : Duration.seconds(seconds).formatted(.units(allowed: [.minutes, .seconds], width: .wide))
+        )
     }
 }
