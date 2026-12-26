@@ -16,9 +16,11 @@ public enum GuardProgram {
     private static let lockFunctions = """
         lock_identity="$$:$(/bin/ps -p "$$" -o lstart=)"
         owns_lock() {
+            local recorded
             [ -d "$lock" ] && [ ! -L "$lock" ] &&
             [ -f "$lock/owner" ] && [ ! -L "$lock/owner" ] &&
-            [ "$(/bin/cat "$lock/owner")" = "$lock_identity" ]
+            IFS= read -r recorded < "$lock/owner" &&
+            [ "$recorded" = "$lock_identity" ]
         }
         record_lock() {
             (set -C; printf '%s\\n' "$lock_identity" > "$lock/owner")
@@ -202,16 +204,16 @@ public enum GuardProgram {
         }
         valid_lease() {
             [ -f "$lease" ] && [ ! -L "$lease" ] || return 1
-            local lease_owner modified age
-            lease_owner=$(/usr/bin/stat -f %u "$lease" 2>/dev/null) || return 1
-            [ "$lease_owner" = "$owner" ] || return 1
-            modified=$(/usr/bin/stat -f %m "$lease" 2>/dev/null) || return 1
+            local metadata modified age
+            metadata=$(/usr/bin/stat -f '%u:%m' "$lease" 2>/dev/null) || return 1
+            [ "${metadata%%:*}" = "$owner" ] || return 1
+            modified=${metadata#*:}
             age=$(( $(/bin/date +%s) - modified ))
             [ "$age" -ge -2 ] && [ "$age" -le 12 ]
         }
         read_power() {
             battery=$("$pmset" -g batt) || return 1
-            next_power=$(echo "$battery" | /usr/bin/head -1)
+            next_power=${battery%%$'\\n'*}
             case "$next_power" in
                 "Now drawing from 'AC Power'") return 0;;
                 "Now drawing from 'Battery Power'") ;;
@@ -304,10 +306,8 @@ public enum GuardProgram {
             fi
             request="${lease%/*}/low-power-request"
             if [ "$low_power_applied" = 0 ] && [ -f "$request" ] && [ ! -L "$request" ]; then
-                request_owner=$(/usr/bin/stat -f %u "$request" 2>/dev/null) || break
-                request_size=$(/usr/bin/stat -f %z "$request" 2>/dev/null) || break
-                [ "$request_owner" = "$owner" ] || break
-                [ "$request_size" = 0 ] || break
+                request_info=$(/usr/bin/stat -f '%u:%z' "$request" 2>/dev/null) || break
+                [ "$request_info" = "$owner:0" ] || break
                 valid_lease || break
                 [ "$(read_modes)" = "$original_modes" ] || break
                 if [ "$b_low" != 1 ] || [ "$c_low" != 1 ]; then
