@@ -8,7 +8,7 @@ struct SessionView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
 
-    private var secondary: Color { .white.opacity(contrast == .increased ? 0.94 : 0.72) }
+    private var secondary: Color { .white.opacity(contrast == .increased ? 1 : 0.80) }
     private var idle: Bool { session.phase == .idle }
 
     var body: some View {
@@ -70,9 +70,13 @@ struct SessionView: View {
         .background {
             ZStack {
                 if !opaque { WindowGlass() }
-                Color(white: 0.055).opacity(opaque ? 1 : 0.34)
+                LinearGradient(
+                    colors: [.black.opacity(0.39), .black.opacity(0.61)],
+                    startPoint: .topLeading, endPoint: .bottomTrailing
+                )
+                .background(opaque ? Color(white: 0.12) : Color.clear)
                 RadialGradient(
-                    colors: [.white.opacity(0.14), .clear],
+                    colors: [.white.opacity(0.09), .clear],
                     center: UnitPoint(x: 0.10, y: 0), startRadius: 0, endRadius: 310)
             }.ignoresSafeArea()
         }
@@ -137,12 +141,12 @@ struct SessionView: View {
                 Text(actionTitle).font(.system(size: 15, weight: .semibold))
             }
             .frame(maxWidth: .infinity, minHeight: 31)
-            .foregroundStyle(.white)
+            .foregroundStyle(.black)
         }
         return Group {
             #if compiler(>=6.2)
                 if #available(macOS 26, *), !opaque {
-                    action.buttonStyle(.glass)
+                    action.buttonStyle(.glassProminent)
                 } else {
                     action.buttonStyle(.borderedProminent)
                 }
@@ -150,7 +154,7 @@ struct SessionView: View {
                 action.buttonStyle(.borderedProminent)
             #endif
         }
-        .tint(.white.opacity(0.20)).controlSize(.large).buttonBorderShape(.capsule)
+        .tint(.white.opacity(opaque ? 1 : 0.85)).controlSize(.large).buttonBorderShape(.capsule)
         .disabled(session.isBusy || !session.canControl)
     }
 

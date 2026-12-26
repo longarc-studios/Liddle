@@ -13,7 +13,7 @@ struct SessionDial: View {
 
     var body: some View {
         ZStack {
-            Circle().fill(.black.opacity(0.18))
+            Circle().fill(.black.opacity(0.24))
                 .overlay(Circle().strokeBorder(.white.opacity(0.07)))
             Circle()
                 .inset(by: 17)

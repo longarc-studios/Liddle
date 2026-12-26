@@ -10,7 +10,7 @@ final class SessionController: ObservableObject {
     @Published private(set) var detail = "Keep this Mac awake with the lid closed."
     @Published private(set) var remaining = 0
     @Published private(set) var thermal = "Normal"
-    @Published private(set) var powerMode = "After 30s of warmth"
+    @Published private(set) var powerMode = "When warm for 30s"
     @Published var minutes = 15
 
     @Published private(set) var canKeepBrightness = false
@@ -84,7 +84,7 @@ final class SessionController: ObservableObject {
             : (folder.map {
                 FileManager.default.fileExists(atPath: $0.appendingPathComponent("low-power-request").path)
             } == true
-                ? "Starting" : "After 30s of warmth")
+                ? "Starting" : "When warm for 30s")
         if mode != powerMode { powerMode = mode }
     }
 

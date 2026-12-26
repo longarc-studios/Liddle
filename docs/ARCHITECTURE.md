@@ -1,7 +1,7 @@
 # How a session works
 
 Liddle changes whether macOS can sleep. Your agent, terminal or build runs
-independently. Liddle has no access to its work queue or network traffic.
+independently. Liddle does not inspect the workload or its network traffic.
 
 ```text
  Window and menu bar

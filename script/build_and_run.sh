@@ -60,7 +60,7 @@ cat > "$STAGED_APP/Contents/Info.plist" <<'PLIST'
 <key>CFBundleDisplayName</key><string>Liddle</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>0.3.0</string>
-<key>CFBundleVersion</key><string>4</string>
+<key>CFBundleVersion</key><string>5</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>
 <key>NSHighResolutionCapable</key><true/>
@@ -103,7 +103,7 @@ fi
 if [ "$MODE" = --debug ]; then
   /usr/bin/lldb -- "$APP_BUNDLE/Contents/MacOS/LidSession"
 else
-  /usr/bin/open "$APP_BUNDLE" || true
+  /usr/bin/open "$APP_BUNDLE" || echo "macOS did not open the app. Checking its process." >&2
   /bin/sleep 2
   inspect_processes
   if ! /usr/bin/grep -Fxq "$APP_BUNDLE/Contents/MacOS/LidSession" <<< "$processes"; then
