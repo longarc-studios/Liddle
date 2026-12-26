@@ -1,45 +1,19 @@
-# Contributing to Liddle
+# Working on Liddle
 
-The easiest changes to review are the ones that solve a clear problem with a
-small, focused patch. When you open a pull request, explain what happens today,
-what should happen instead, and how you checked the change.
+You can fork Liddle and change it under the [MIT license](LICENSE). Only
+repository collaborators can open pull requests here.
 
-## Run the development checks
-
-Before opening a pull request, run the tests and build the app from the root of
-the repository:
+Run these checks from the repository root before sharing a build or patch.
 
 ```sh
 ./script/test.sh
 ./script/build_and_run.sh --build-only
+xcrun swift-format lint --strict --recursive Sources Tests Package.swift script/icon.swift
 ```
 
-The tests use substitute power tools and displays, so they do not request
-administrator access or change your Mac's power settings and brightness. The
-build command creates a locally signed ZIP without installing the app or
-stopping a running instance.
+The tests use substitute power and display tools. Add a regression test for
+each change to the guards or recovery. Record real device results separately
+and name the build you tested.
 
-Use the repository's Swift formatting configuration before submitting a patch:
-
-```sh
-xcrun swift-format format --in-place --recursive Sources Tests Package.swift
-```
-
-## Test changes at the boundary they affect
-
-Changes to power settings, administrator access, timers, or recovery need tests
-for both the intended behavior and the ways it can fail. Keep real privileged
-power commands out of automated tests, and describe any manual hardware checks
-separately so a fixture result cannot be mistaken for a physical lid test.
-
-The [architecture guide](docs/ARCHITECTURE.md) explains how the controller and
-workers share responsibility, while the [verification guide](docs/VERIFICATION.md)
-describes the current coverage and its limits.
-
-## Keep personal information out of contributions
-
-Before sharing a patch or issue, remove build output, credentials, personal
-preferences, system logs, device identifiers, and screenshots that contain
-private information. For sensitive security findings, follow the reporting
-instructions in [SECURITY.md](SECURITY.md) rather than posting the details in a
-public issue.
+Keep personal logs and preferences out of issues. See [Security](SECURITY.md)
+for private reporting and recovery.
