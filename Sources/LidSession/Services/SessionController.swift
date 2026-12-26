@@ -13,6 +13,8 @@ final class SessionController: ObservableObject {
     @Published private(set) var powerMode = "After 30s Warm"
     @Published var minutes = 15
 
+    @Published private(set) var canKeepBrightness = false
+
     private var lease: URL?
     private var folder: URL?
     private var brightnessGuard: Process?
@@ -36,10 +38,11 @@ final class SessionController: ObservableObject {
     var menuTitle: String { isActive ? countdown : "" }
 
     private var restorationCanFinish: Bool {
-        SessionPolicy.restorationAllowsCompletion(
-            sleepDisabled: PowerStatus.sleepDisabled(),
-            guardLockPresent: FileManager.default.fileExists(atPath: GuardProgram.lockPath),
-            displayGuardRunning: brightnessGuard?.isRunning == true)
+        authorizationProcess == nil
+            && SessionPolicy.restorationAllowsCompletion(
+                sleepDisabled: PowerStatus.sleepDisabled(),
+                guardLockPresent: FileManager.default.fileExists(atPath: GuardProgram.lockPath),
+                displayGuardRunning: brightnessGuard?.isRunning == true)
     }
 
     init() {
@@ -51,13 +54,15 @@ final class SessionController: ObservableObject {
             instanceLock = nil
             controlFailure = error.localizedDescription
         }
-        thermal = SessionPolicy.thermalLabel(ProcessInfo.processInfo.thermalState)
         lifecycle = SessionLifecycle(
             recoveryRequired: PowerStatus.sleepDisabled() == true
                 || FileManager.default.fileExists(atPath: GuardProgram.lockPath)
                 || UserDefaults.standard.object(forKey: recoveryKey) != nil
                 || UserDefaults.standard.object(forKey: powerRecoveryKey) != nil)
-        if needsRecovery { detail = "A previous override may need restoring." }
+        if needsRecovery {
+            detail = "A previous session needs attention. Stop other keep-awake tools before restoring."
+            refreshRecoveryOptions()
+        }
         if let controlFailure { detail = controlFailure }
         updateStatus()
         thermalObservation = NotificationCenter.default.publisher(
@@ -71,14 +76,16 @@ final class SessionController: ObservableObject {
     }
 
     private func updateStatus() {
-        thermal = SessionPolicy.thermalLabel(ProcessInfo.processInfo.thermalState)
-        powerMode =
+        let state = SessionPolicy.thermalLabel(ProcessInfo.processInfo.thermalState)
+        if state != thermal { thermal = state }
+        let mode =
             ProcessInfo.processInfo.isLowPowerModeEnabled
             ? "On"
             : (folder.map {
                 FileManager.default.fileExists(atPath: $0.appendingPathComponent("low-power-request").path)
             } == true
                 ? "Starting" : "After 30s Warm")
+        if mode != powerMode { powerMode = mode }
     }
 
     func start() {
@@ -183,11 +190,10 @@ final class SessionController: ObservableObject {
     }
 
     private func monitorSession(at uptime: TimeInterval) {
-        guard let lease, FileManager.default.fileExists(atPath: lease.path) else {
+        guard let lease, SessionFiles.renew(lease) else {
             end(reason: read("reason") ?? read("display-error") ?? "Session guard ended the session.")
             return
         }
-        try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: lease.path)
         guard SessionPolicy.thermalAllowsSession(ProcessInfo.processInfo.thermalState) else {
             end(reason: "Mac became too warm. Let it cool before restarting.")
             return
@@ -204,7 +210,7 @@ final class SessionController: ObservableObject {
         }
         switch phase {
         case .verifying(let operation):
-            if PowerStatus.sleepDisabled() == true, read("display-ready") != nil,
+            if PowerStatus.sleepDisabled() == true, read("display-ready") == "ready",
                 brightnessGuard?.isRunning == true
             {
                 lifecycle.activate(for: operation)
@@ -226,24 +232,20 @@ final class SessionController: ObservableObject {
 
     private func monitorRestoration(at uptime: TimeInterval, operation: UUID) {
         if restorationCanFinish {
-            let restored = brightnessGuard == nil || read("display-restored") != nil
+            let restored = brightnessGuard == nil || read("display-restored") == "restored"
+            lifecycle.finishEnding(for: operation, restored: restored)
+            stopMonitoring()
             if restored {
-                UserDefaults.standard.removeObject(forKey: recoveryKey)
-                UserDefaults.standard.removeObject(forKey: powerRecoveryKey)
+                clearRecovery()
             } else {
                 detail = "Sleep restored. Brightness needs attention."
+                refreshRecoveryOptions()
             }
-            lifecycle.finishEnding(for: operation, restored: restored)
-            remaining = 0
-            brightnessGuard = nil
-            lease = nil
-            stopMonitoring()
-            if restored { removeSessionFiles() }
             if terminationRequested { NSApp.reply(toApplicationShouldTerminate: true) }
         } else if uptime - transitionStartedAt > 18 {
             lifecycle.finishEnding(for: operation, restored: false)
             stopMonitoring()
-            detail = "Restoration was not confirmed. Use Restore sleep, brightness & power mode."
+            detail = "Cleanup is still unconfirmed. Check for other power tools before restoring."
             if terminationRequested {
                 terminationRequested = false
                 NSApp.reply(toApplicationShouldTerminate: false)
@@ -266,7 +268,7 @@ final class SessionController: ObservableObject {
 
     private func read(_ name: String) -> String? {
         guard let folder else { return nil }
-        return try? String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8)
+        return SessionFiles.message(at: folder.appendingPathComponent(name))
     }
 
     private func removeSessionFiles() {
@@ -315,22 +317,60 @@ final class SessionController: ObservableObject {
         return result
     }
 
+    private func snapshot() throws -> RecoverySnapshot {
+        try RecoverySnapshot(
+            brightness: UserDefaults.standard.object(forKey: recoveryKey),
+            modes: UserDefaults.standard.object(forKey: powerRecoveryKey))
+    }
+
+    private func canKeepCurrentBrightness() -> Bool {
+        guard canControl, phase == .recoveryRequired, restorationCanFinish else { return false }
+        do {
+            return try snapshot().canKeepBrightness(
+                current: DisplayBrightness().read(), currentModes: PowerModeSnapshot.read(),
+                resourcesReleased: restorationCanFinish)
+        } catch { return false }
+    }
+
+    private func refreshRecoveryOptions() {
+        canKeepBrightness = canKeepCurrentBrightness()
+        if canKeepBrightness {
+            detail =
+                "Sleep and power modes are back to normal. Keep this brightness or restore the saved settings."
+        }
+    }
+
+    private func clearRecovery() {
+        UserDefaults.standard.removeObject(forKey: recoveryKey)
+        UserDefaults.standard.removeObject(forKey: powerRecoveryKey)
+        canKeepBrightness = false
+        brightnessGuard = nil
+        lease = nil
+        remaining = 0
+        removeSessionFiles()
+    }
+
+    func keepBrightness() {
+        guard canKeepBrightness, canKeepCurrentBrightness(), let operation = lifecycle.recover() else {
+            canKeepBrightness = false
+            detail = "Power or display status changed. Check the settings before restoring."
+            return
+        }
+        clearRecovery()
+        lifecycle.finishRecovery(for: operation, restored: true)
+        detail = "Current brightness kept. Normal sleep is allowed."
+    }
+
     func recover() {
-        guard canControl else { return }
-        let modes: PowerModeSnapshot?
-        if let saved = UserDefaults.standard.object(forKey: powerRecoveryKey) {
-            guard let data = saved as? Data, let decoded = try? PowerModeSnapshot.decode(data) else {
-                detail =
-                    "Saved power settings are unreadable. Restore sleep in Terminal and review Energy Mode in System Settings."
-                return
-            }
-            modes = decoded
-        } else {
-            modes = nil
+        guard canControl, phase == .recoveryRequired, authorizationProcess == nil else { return }
+        let saved: RecoverySnapshot
+        do { saved = try snapshot() } catch {
+            detail = "Saved settings are unreadable. See the recovery steps in the README."
+            return
         }
         guard let operation = lifecycle.recover() else { return }
         detail = "Approve macOS to restore the saved sleep and power settings."
-        let source = GuardProgram.recoveryAppleScript(modes: modes)
+        let source = GuardProgram.recoveryAppleScript(modes: saved.modes)
         Task {
             let result: Result<(Int32, String), Error>
             do { result = .success(try await authorize(source, operation: operation)) } catch {
@@ -341,17 +381,12 @@ final class SessionController: ObservableObject {
             var failure = "Restoration was not confirmed. Try again."
             if case .success(let (status, _)) = result, status == 0, restorationCanFinish {
                 do {
-                    if let saved = UserDefaults.standard.object(forKey: recoveryKey) as? NSNumber {
-                        try DisplayBrightness().write(saved.floatValue)
+                    if let brightness = saved.brightness {
+                        try DisplayBrightness().write(brightness)
                     }
                     guard restorationCanFinish else {
                         throw SessionError("Restoration changed. Try again.")
                     }
-                    UserDefaults.standard.removeObject(forKey: recoveryKey)
-                    UserDefaults.standard.removeObject(forKey: powerRecoveryKey)
-                    brightnessGuard = nil
-                    lease = nil
-                    remaining = 0
                     restored = true
                 } catch { failure = error.localizedDescription }
             }
@@ -359,7 +394,7 @@ final class SessionController: ObservableObject {
             detail =
                 restored
                 ? "Sleep, brightness, and saved power settings restored." : failure
-            if restored { removeSessionFiles() }
+            if restored { clearRecovery() }
             if terminationRequested {
                 terminationRequested = false
                 NSApp.reply(toApplicationShouldTerminate: restored)

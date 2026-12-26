@@ -2,6 +2,7 @@ import Foundation
 
 public enum SessionPolicy {
     public static let brightness: Float = 0.12
+    static let freshAge = -2.0...12.0
     public static let durations = [5, 15, 30, 60]
 
     public static func restorationAllowsCompletion(
@@ -30,6 +31,6 @@ public enum SessionPolicy {
             attributes[.type] as? FileAttributeType == .typeRegular,
             let modified = attributes[.modificationDate] as? Date
         else { return false }
-        return (-2...12).contains(now.timeIntervalSince(modified))
+        return freshAge.contains(now.timeIntervalSince(modified))
     }
 }

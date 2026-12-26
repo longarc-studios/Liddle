@@ -11,7 +11,8 @@ public enum SessionPhase: Equatable, Sendable {
 
     public var title: String {
         switch self {
-        case .idle, .recoveryRequired: return "Off"
+        case .idle: return "Ready"
+        case .recoveryRequired: return "Recovery"
         case .authorizing, .verifying: return "Starting"
         case .active: return "On"
         case .ending: return "Ending"
