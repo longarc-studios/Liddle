@@ -8,7 +8,7 @@ struct SessionView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
 
-    private var secondary: Color { .white.opacity(contrast == .increased ? 1 : 0.80) }
+    private var secondary: Color { .white.opacity(contrast == .increased ? 1 : 0.86) }
     private var idle: Bool { session.phase == .idle }
 
     var body: some View {
@@ -26,6 +26,7 @@ struct SessionView: View {
                 Text(session.canControl ? session.phase.title : "Read only")
                     .font(.system(size: 12, weight: .medium)).foregroundStyle(secondary)
             }
+            .shadow(color: .black.opacity(0.4), radius: 2, y: 1)
 
             SessionDial(
                 seconds: session.isActive ? session.remaining : session.minutes * 60,
@@ -38,6 +39,7 @@ struct SessionView: View {
             Text(session.detail)
                 .font(.system(size: 12)).foregroundStyle(secondary)
                 .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                .shadow(color: .black.opacity(0.48), radius: 2, y: 1)
                 .padding(.vertical, 13)
 
             mainAction
@@ -51,9 +53,10 @@ struct SessionView: View {
                 row("leaf", "Low Power Mode", session.powerMode)
                 row("sun.min", "Built-in display", session.isActive ? "12%" : "12% in session")
                 row("battery.25percent", "Battery cutoff", "10%")
-            }.padding(.vertical, 19)
+            }
+            .shadow(color: .black.opacity(0.45), radius: 2, y: 1)
+            .padding(.vertical, 19)
 
-            Divider().overlay(.white.opacity(0.1))
             HStack {
                 Text("Keep vents clear. Never run in a bag.")
                 Spacer()
@@ -61,7 +64,8 @@ struct SessionView: View {
                     .buttonStyle(.plain).keyboardShortcut("q")
             }
             .font(.system(size: 11, weight: .medium)).foregroundStyle(secondary)
-            .padding(.top, 13)
+            .shadow(color: .black.opacity(0.48), radius: 2, y: 1)
+            .padding(.top, 9)
         }
         .padding(.horizontal, 24).padding(.top, 17).padding(.bottom, 18)
         .frame(width: 368)
@@ -71,12 +75,12 @@ struct SessionView: View {
             ZStack {
                 if !opaque { WindowGlass() }
                 LinearGradient(
-                    colors: [.black.opacity(0.39), .black.opacity(0.61)],
+                    colors: [.black.opacity(0.15), .black.opacity(0.33)],
                     startPoint: .topLeading, endPoint: .bottomTrailing
                 )
                 .background(opaque ? Color(white: 0.12) : Color.clear)
                 RadialGradient(
-                    colors: [.white.opacity(0.09), .clear],
+                    colors: [.white.opacity(0.075), .clear],
                     center: UnitPoint(x: 0.10, y: 0), startRadius: 0, endRadius: 310)
             }.ignoresSafeArea()
         }
@@ -90,32 +94,23 @@ struct SessionView: View {
                 Button {
                     withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { session.minutes = minutes }
                 } label: {
-                    Text("\(minutes) min").font(.system(size: 13, weight: .medium)).monospacedDigit()
-                        .frame(maxWidth: .infinity, minHeight: 32)
-                        .contentShape(Capsule())
-                        .background {
+                    Text("\(minutes) min")
+                        .font(.system(size: 14, weight: selected ? .semibold : .regular))
+                        .monospacedDigit()
+                        .foregroundStyle(selected ? .white : secondary)
+                        .frame(maxWidth: .infinity, minHeight: 36)
+                        .overlay(alignment: .bottom) {
                             if selected {
-                                #if compiler(>=6.2)
-                                    if #available(macOS 26, *), !opaque {
-                                        Capsule().fill(.white.opacity(0.08)).glassEffect(
-                                            .regular.interactive(), in: .capsule)
-                                    } else {
-                                        Capsule().fill(.white.opacity(0.22))
-                                    }
-                                #else
-                                    Capsule().fill(.white.opacity(0.22))
-                                #endif
+                                Circle().fill(.white).frame(width: 4, height: 4)
+                                    .shadow(color: .white.opacity(0.9), radius: 4)
                             }
                         }
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(selected ? .white : secondary)
+                .buttonStyle(FloatingControl())
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-        .padding(3)
-        .background(.black.opacity(0.3), in: Capsule())
-        .overlay(Capsule().strokeBorder(.white.opacity(0.10)))
         .accessibilityElement(children: .contain).accessibilityLabel("Session duration")
         .disabled(!session.canControl)
     }
@@ -129,7 +124,7 @@ struct SessionView: View {
     }
 
     private var mainAction: some View {
-        let action = Button {
+        Button {
             if session.needsRecovery {
                 session.canKeepBrightness ? session.keepBrightness() : session.recover()
             } else {
@@ -137,24 +132,23 @@ struct SessionView: View {
             }
         } label: {
             HStack(spacing: 8) {
-                if session.isBusy { ProgressView().controlSize(.small) }
-                Text(actionTitle).font(.system(size: 15, weight: .semibold))
-            }
-            .frame(maxWidth: .infinity, minHeight: 31)
-            .foregroundStyle(.black)
-        }
-        return Group {
-            #if compiler(>=6.2)
-                if #available(macOS 26, *), !opaque {
-                    action.buttonStyle(.glassProminent)
-                } else {
-                    action.buttonStyle(.borderedProminent)
+                if session.isBusy {
+                    ProgressView().controlSize(.small)
+                } else if !session.needsRecovery {
+                    Image(systemName: session.isActive ? "stop.fill" : "play.fill")
+                        .font(.system(size: 13)).accessibilityHidden(true)
                 }
-            #else
-                action.buttonStyle(.borderedProminent)
-            #endif
+                Text(actionTitle).font(.system(size: 18, weight: .semibold))
+            }
+            .frame(maxWidth: .infinity, minHeight: 46)
+            .contentShape(Rectangle())
+            .background {
+                EllipticalGradient(
+                    colors: [.white.opacity(0.11), .clear],
+                    center: .center, startRadiusFraction: 0, endRadiusFraction: 0.5)
+            }
         }
-        .tint(.white.opacity(opaque ? 1 : 0.85)).controlSize(.large).buttonBorderShape(.capsule)
+        .buttonStyle(FloatingControl())
         .disabled(session.isBusy || !session.canControl)
     }
 
@@ -165,6 +159,22 @@ struct SessionView: View {
             Spacer()
             Text(value).fontWeight(.medium)
         }.font(.system(size: 12)).accessibilityElement(children: .combine)
+    }
+}
+
+private struct FloatingControl: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .shadow(
+                color: .black.opacity(0.55), radius: configuration.isPressed ? 1 : 4,
+                y: configuration.isPressed ? 0 : 2
+            )
+            .opacity(!enabled ? 0.62 : configuration.isPressed ? 0.8 : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: configuration.isPressed)
     }
 }
 
