@@ -235,7 +235,6 @@ public enum GuardProgram {
         [ "$(flag)" = No ] || exit 24
         # Unknown power data and low battery must fail before any mutation.
         read_power || exit 27
-        power="$next_power"
         /bin/mkdir "$lock" || exit 25
         changed=0
         energy_changed=0
@@ -275,11 +274,13 @@ public enum GuardProgram {
         trap cleanup EXIT
         trap 'exit 0' HUP INT TERM
         record_lock || exit 31
-        # Authorization and power reads can outlive the original preconditions.
+        [ "$(read_modes)" = "$original_modes" ] || exit 28
+        # A source change during the profile read can put the Mac below reserve.
+        read_power || exit 27
+        power="$next_power"
         valid_lease || exit 23
         [ "$(/bin/ps -p "$app_pid" -o lstart=)" = "$app_identity" ] || exit 22
         [ "$(flag)" = No ] || exit 24
-        [ "$(read_modes)" = "$original_modes" ] || exit 28
         # Arm restoration before mutation so a signal in pmset still restores.
         changed=1
         "$pmset" -a disablesleep 1
