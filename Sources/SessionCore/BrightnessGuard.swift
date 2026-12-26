@@ -80,6 +80,10 @@ public enum BrightnessGuard {
                     try? message.write(to: reason, atomically: true, encoding: .utf8)
                     break
                 }
+                if now >= deadline {
+                    try? "Timer finished".write(to: reason, atomically: true, encoding: .utf8)
+                    break
+                }
                 switch action {
                 case .requestLowPower:
                     let request = folder.appendingPathComponent("low-power-request")
@@ -95,10 +99,6 @@ public enum BrightnessGuard {
                 }
                 if let requestedAt, now - requestedAt >= 5, !lowPowerEnabled() {
                     throw SessionError("Low Power Mode could not be confirmed. The session is ending.")
-                }
-                if now >= deadline {
-                    try? "Timer finished".write(to: reason, atomically: true, encoding: .utf8)
-                    break
                 }
                 // Keep auto brightness from silently undoing session dimming.
                 if PowerStatus.lidClosed() != true,

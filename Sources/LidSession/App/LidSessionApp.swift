@@ -43,15 +43,19 @@ struct LidSessionApp: App {
     }
 
     var body: some Scene {
-        WindowGroup("Liddle", id: "session") {
+        Window("Liddle", id: "session") {
             SessionView(session: session)
         }
+        .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentSize)
         MenuBarExtra {
             SessionView(session: session)
         } label: {
             HStack {
-                Image(systemName: session.isActive ? "laptopcomputer.and.arrow.down" : "laptopcomputer")
+                Image(
+                    systemName: session.needsRecovery
+                        ? "exclamationmark.triangle"
+                        : session.isActive ? "laptopcomputer.and.arrow.down" : "laptopcomputer")
                 if session.isActive { Text(session.menuTitle).monospacedDigit() }
             }
             .accessibilityLabel("Liddle: \(session.phase.title)")

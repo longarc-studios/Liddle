@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2=".72" y2="1">
+      <stop stop-color="#555658"/><stop offset=".5" stop-color="#202123"/><stop offset="1" stop-color="#101113"/>
+    </linearGradient>
+    <linearGradient id="rim" x1=".12" y1="0" x2=".84" y2="1">
+      <stop stop-color="#ffffff"/><stop offset=".37" stop-color="#6d6e70"/><stop offset=".7" stop-color="#252527"/><stop offset="1" stop-color="#acadae"/>
+    </linearGradient>
+    <linearGradient id="prism" x1=".09" y1="0" x2=".95" y2=".7">
+      <stop stop-color="#ffe4bf"/><stop offset=".17" stop-color="#efb4ed"/><stop offset=".31" stop-color="#c0d9ff"/>
+      <stop offset=".49" stop-color="#ffffff"/><stop offset=".67" stop-color="#d5fff3"/>
+      <stop offset=".89" stop-color="#fff1cd"/><stop offset="1" stop-color="#ffc4cc"/>
+    </linearGradient>
+    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="0">
+      <stop stop-color="#9d9fa1"/><stop offset=".2" stop-color="#fafafa"/><stop offset=".67" stop-color="#dadcdd"/><stop offset="1" stop-color="white"/>
+    </linearGradient>
+  </defs>
+  <rect x="103" y="103" width="818" height="818" rx="185" fill="url(#body)" stroke="url(#rim)" stroke-width="6"/>
+  <circle cx="512" cy="512" r="308" fill="#151618" stroke="#0c0d0f" stroke-width="15"/>
+  <circle cx="512" cy="512" r="300" fill="url(#body)" stroke="url(#rim)" stroke-width="4"/>
+  <path d="M 512,204 A 308 308 0 0 1 820,512" stroke="url(#prism)" stroke-width="16" stroke-linecap="round" fill="none"/>
+  <circle cx="820" cy="512" r="19" fill="white"/>
+  <path d="M 320,557 L 649,379 Q 670,368 679,387 L 684,398 L 334,586 Z" fill="url(#metal)"/>
+  <path d="M 301,600 H 727 Q 717,644 670,644 H 357 Q 310,644 301,600 Z" fill="url(#metal)"/>
+  <path d="M 313,600 H 717" stroke="white" stroke-width="5"/>
+</svg>
