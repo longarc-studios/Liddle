@@ -27,10 +27,6 @@ public enum SessionPolicy {
         }
     }
     public static func leaseIsFresh(at url: URL, now: Date = Date()) -> Bool {
-        guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
-            attributes[.type] as? FileAttributeType == .typeRegular,
-            let modified = attributes[.modificationDate] as? Date
-        else { return false }
-        return freshAge.contains(now.timeIntervalSince(modified))
+        SessionFiles.leaseIsFresh(at: url, now: now)
     }
 }

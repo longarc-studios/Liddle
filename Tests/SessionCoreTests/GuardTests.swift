@@ -17,6 +17,60 @@ import Testing
         #expect(!FileManager.default.fileExists(atPath: f.lock.path))
     }
 
+    enum MalformedLease: CaseIterable {
+        case nonempty, shared, extraLink, readOnly
+    }
+
+    @Test(arguments: MalformedLease.allCases)
+    func allWorkersRejectMalformedLeases(_ kind: MalformedLease) throws {
+        let f = try GuardFixture()
+        switch kind {
+        case .nonempty:
+            try Data([1]).write(to: f.lease)
+        case .shared, .readOnly:
+            try FileManager.default.setAttributes(
+                [.posixPermissions: kind == .shared ? 0o644 : 0o400], ofItemAtPath: f.lease.path)
+        case .extraLink:
+            try FileManager.default.linkItem(at: f.lease, to: f.folder.appendingPathComponent("copy"))
+        }
+        #expect(!SessionFiles.renew(f.lease))
+        #expect(!SessionPolicy.leaseIsFresh(at: f.lease))
+        let p = try f.start()
+        p.waitUntilExit()
+        #expect(p.terminationStatus == 23)
+        #expect(f.text(f.events).isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: f.lock.path))
+    }
+
+    @Test func malformedLeaseDuringStartupPreventsEnablement() throws {
+        let f = try GuardFixture(blockPowerRead: true)
+        let p = try f.start()
+        defer {
+            try? f.releasePowerRead()
+            p.waitUntilExit()
+        }
+        try f.waitForPowerRead()
+        try Data([1]).write(to: f.lease)
+        try f.releasePowerRead()
+        p.waitUntilExit()
+        #expect(p.terminationStatus == 23)
+        #expect(f.text(f.events).isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: f.lock.path))
+    }
+
+    @Test func malformedLeaseDuringSessionRestoresEarly() throws {
+        let f = try GuardFixture()
+        let p = try f.start(seconds: 8)
+        try f.waitForEnable()
+        let start = ProcessInfo.processInfo.systemUptime
+        try Data([1]).write(to: f.lease)
+        p.waitUntilExit()
+        #expect(ProcessInfo.processInfo.systemUptime - start < 5)
+        #expect(f.text(f.state) == "No")
+        #expect(f.text(f.events) == "enable\nrestore\n")
+        #expect(!FileManager.default.fileExists(atPath: f.lock.path))
+    }
+
     @Test func removedLeaseRestoresEarly() throws {
         let f = try GuardFixture()
         let p = try f.start(seconds: 30)

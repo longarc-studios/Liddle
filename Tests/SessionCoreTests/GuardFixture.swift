@@ -3,6 +3,13 @@ import Foundation
 
 @testable import SessionCore
 
+func makeLease(at url: URL) throws {
+    guard
+        FileManager.default.createFile(
+            atPath: url.path, contents: Data(), attributes: [.posixPermissions: 0o600])
+    else { throw SessionError("Failed to create the test heartbeat.") }
+}
+
 final class GuardFixture {
     let folder: URL
     let lease: URL
@@ -42,7 +49,7 @@ final class GuardFixture {
         baselineModes = try PowerModeSnapshot(
             battery: PowerModeProfile(lowPower: batteryLow, highPower: batteryHigh),
             charger: PowerModeProfile(lowPower: chargerLow, highPower: chargerHigh))
-        try "heartbeat".write(to: lease, atomically: true, encoding: .utf8)
+        try makeLease(at: lease)
         try initial.write(to: state, atomically: true, encoding: .utf8)
         try "".write(to: events, atomically: true, encoding: .utf8)
         let batteryHighLine = batteryHigh.map { " highpowermode \($0 ? 1 : 0)\n" } ?? ""
