@@ -13,7 +13,8 @@ delayed approval, battery transitions, thermal cutoffs, invalid receipts and
 recovery. Version 0.3.0 adds checks for expiry at the warm threshold, reserve
 loss during startup, expired heartbeats and installing over an open copy.
 Version 0.3.1 tests malformed heartbeats before startup, during acquisition
-and while the simulated sleep override is active.
+and while the simulated sleep override is active. Version 0.3.2 checks that
+only a private, single-link request can trigger Low Power Mode.
 
 Packaging writes a locally signed ZIP in `dist/`. To install a build in another
 directory, set `LIDDLE_APP_DIR` to an absolute path and run

@@ -202,12 +202,13 @@ public enum GuardProgram {
             done
             return 1
         }
+        # Both signals are regular 0600 files with one link and zero bytes.
+        marker_identity="$owner:100600:1:0"
         valid_lease() {
             [ -f "$lease" ] && [ ! -L "$lease" ] || return 1
             local metadata modified age
             metadata=$(/usr/bin/stat -f '%u:%p:%l:%z:%m' "$lease" 2>/dev/null) || return 1
-            # Match the app's regular 0600 file, single link and zero bytes.
-            [ "${metadata%:*}" = "$owner:100600:1:0" ] || return 1
+            [ "${metadata%:*}" = "$marker_identity" ] || return 1
             modified=${metadata##*:}
             age=$(( $(/bin/date +%s) - modified ))
             [ "$age" -ge -2 ] && [ "$age" -le 12 ]
@@ -307,8 +308,8 @@ public enum GuardProgram {
             fi
             request="${lease%/*}/low-power-request"
             if [ "$low_power_applied" = 0 ] && [ -f "$request" ] && [ ! -L "$request" ]; then
-                request_info=$(/usr/bin/stat -f '%u:%z' "$request" 2>/dev/null) || break
-                [ "$request_info" = "$owner:0" ] || break
+                request_info=$(/usr/bin/stat -f '%u:%p:%l:%z' "$request" 2>/dev/null) || break
+                [ "$request_info" = "$marker_identity" ] || break
                 valid_lease || break
                 [ "$(read_modes)" = "$original_modes" ] || break
                 if [ "$b_low" != 1 ] || [ "$c_low" != 1 ]; then
