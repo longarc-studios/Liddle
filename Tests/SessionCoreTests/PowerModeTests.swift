@@ -14,7 +14,7 @@ import Testing
     }
 
     private func request(_ f: GuardFixture) throws {
-        try Data().write(to: f.folder.appendingPathComponent("low-power-request"))
+        try makeLease(at: f.folder.appendingPathComponent("low-power-request"))
     }
 
     private func modes(_ f: GuardFixture) throws -> PowerModeSnapshot {
@@ -169,6 +169,30 @@ import Testing
         #expect(result.battery.highPower == true)
         #expect(result.charger == f.baselineModes.charger)
         #expect(!f.text(f.events).contains("low-b:0"))
+        #expect(!FileManager.default.fileExists(atPath: f.lock.path))
+    }
+
+    enum InvalidRequest: CaseIterable {
+        case shared, readOnly, extraLink
+    }
+
+    @Test(arguments: InvalidRequest.allCases)
+    func requestsMustBePrivateAndSingleLinked(_ kind: InvalidRequest) throws {
+        let f = try GuardFixture()
+        let marker = f.folder.appendingPathComponent("low-power-request")
+        try request(f)
+        switch kind {
+        case .extraLink:
+            try FileManager.default.linkItem(at: marker, to: f.folder.appendingPathComponent("copy"))
+        case .shared, .readOnly:
+            try FileManager.default.setAttributes(
+                [.posixPermissions: kind == .shared ? 0o644 : 0o400], ofItemAtPath: marker.path)
+        }
+        let p = try f.start(seconds: 2)
+        p.waitUntilExit()
+        #expect(f.text(f.events) == "enable\nrestore\n")
+        #expect(try modes(f) == f.baselineModes)
+        #expect(f.text(f.state) == "No")
         #expect(!FileManager.default.fileExists(atPath: f.lock.path))
     }
 

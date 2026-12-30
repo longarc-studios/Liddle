@@ -63,7 +63,9 @@ before enabling the override. On a power-source change it checks the new source
 and reapplies the override without extending the deadline.
 
 Thirty continuous seconds of Warm pressure trigger one request for Low Power
-Mode. Normal pressure or a gap longer than 2.5 seconds resets the warmup.
+Mode. The guard requires the same file type, owner, permissions, link count
+and size as the heartbeat. Normal pressure or a gap longer than 2.5 seconds
+resets the warmup.
 The display worker ends the session if Low Power Mode remains unconfirmed after
 five seconds. Serious, Critical and unknown thermal states end it immediately.
 
