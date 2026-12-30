@@ -8,8 +8,6 @@ import Testing
 struct RecoveryTests {
     @Test func onlyFreshPrivateLeasesCanBeRenewed() throws {
         let f = try GuardFixture()
-        try Data().write(to: f.lease)
-        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: f.lease.path)
         #expect(SessionFiles.renew(f.lease))
         let future = Date(timeIntervalSinceNow: 15)
         #expect(!SessionFiles.renew(f.lease, now: future))

@@ -25,9 +25,10 @@ independently. Liddle does not inspect the workload or its network traffic.
 A per-user advisory lock protects the controller and its recovery preferences.
 The temporary power guard holds a separate machine-wide lock with its process
 ID and launch time. The controller creates a fresh directory for each session.
-The heartbeat file must be a private, empty regular file. Renewing it checks
-the open descriptor and rejects timestamps older than 12 seconds or more than
-two seconds in the future. The workers have independent deadlines.
+The controller and both guards require an empty regular file owned by the
+session user, with one link and mode 0600. The controller renews only the
+descriptor it checked. Heartbeats expire after 12 seconds. Timestamps more
+than two seconds in the future are invalid. The workers have independent deadlines.
 
 ## Lifecycle
 

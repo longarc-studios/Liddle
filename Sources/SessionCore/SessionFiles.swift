@@ -3,18 +3,31 @@ import Foundation
 
 public enum SessionFiles {
     public static func renew(_ lease: URL, now: Date = Date()) -> Bool {
-        guard let fd = openFile(lease, mode: O_WRONLY) else { return false }
+        guard let fd = openLease(lease, mode: O_WRONLY, now: now) else { return false }
         defer { close(fd) }
-        var info = stat()
-        guard fstat(fd, &info) == 0, info.st_size == 0, info.st_mode & 0o077 == 0 else { return false }
-        let modified = Double(info.st_mtimespec.tv_sec) + Double(info.st_mtimespec.tv_nsec) / 1e9
-        // A resumed UI must never bring an expired lease back to life.
-        guard SessionPolicy.freshAge.contains(now.timeIntervalSince1970 - modified) else { return false }
         return futimes(fd, nil) == 0
     }
 
+    static func leaseIsFresh(at url: URL, now: Date) -> Bool {
+        guard let fd = openLease(url, mode: O_RDONLY, now: now) else { return false }
+        close(fd)
+        return true
+    }
+
+    private static func openLease(_ url: URL, mode: Int32, now: Date) -> Int32? {
+        guard let (fd, info) = openFile(url, mode: mode) else { return nil }
+        let modified = Double(info.st_mtimespec.tv_sec) + Double(info.st_mtimespec.tv_nsec) / 1e9
+        guard info.st_size == 0, info.st_mode & 0o7777 == 0o600,
+            SessionPolicy.freshAge.contains(now.timeIntervalSince1970 - modified)
+        else {
+            close(fd)
+            return nil
+        }
+        return fd
+    }
+
     public static func message(at url: URL) -> String? {
-        guard let fd = openFile(url, mode: O_RDONLY) else { return nil }
+        guard let (fd, _) = openFile(url, mode: O_RDONLY) else { return nil }
         defer { close(fd) }
         var data = [UInt8](repeating: 0, count: 1025)
         let n = read(fd, &data, data.count)
@@ -22,7 +35,7 @@ public enum SessionFiles {
         return String(bytes: data.prefix(n), encoding: .utf8)
     }
 
-    private static func openFile(_ url: URL, mode: Int32) -> Int32? {
+    private static func openFile(_ url: URL, mode: Int32) -> (Int32, stat)? {
         let fd = open(url.path, mode | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
         guard fd >= 0 else { return nil }
         var info = stat()
@@ -32,6 +45,6 @@ public enum SessionFiles {
             close(fd)
             return nil
         }
-        return fd
+        return (fd, info)
     }
 }

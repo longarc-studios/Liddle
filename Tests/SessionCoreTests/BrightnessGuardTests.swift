@@ -26,7 +26,7 @@ private final class FakeDisplay: BrightnessDevice {
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
     defer { try? FileManager.default.removeItem(at: folder) }
     let lease = folder.appendingPathComponent("lease")
-    try Data().write(to: lease)
+    try makeLease(at: lease)
     let display = FakeDisplay()
     var powerModePending = true
     var checks = 0
@@ -53,7 +53,7 @@ private final class FakeDisplay: BrightnessDevice {
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
     defer { try? FileManager.default.removeItem(at: folder) }
     let lease = folder.appendingPathComponent("lease")
-    try Data().write(to: lease)
+    try makeLease(at: lease)
     let display = FakeDisplay()
     let result = BrightnessGuard.run(
         lease: lease, seconds: 30, appPID: getpid(),
@@ -102,7 +102,7 @@ private final class FakeDisplay: BrightnessDevice {
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
     defer { try? FileManager.default.removeItem(at: folder) }
     let lease = folder.appendingPathComponent("lease")
-    try Data().write(to: lease)
+    try makeLease(at: lease)
     let display = FakeDisplay()
     var checks = 0
     _ = BrightnessGuard.run(
@@ -126,7 +126,7 @@ private final class FakeDisplay: BrightnessDevice {
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
     defer { try? FileManager.default.removeItem(at: folder) }
     let lease = folder.appendingPathComponent("lease")
-    try Data().write(to: lease)
+    try makeLease(at: lease)
     try FileManager.default.setAttributes(
         [.modificationDate: Date(timeIntervalSinceNow: -30)], ofItemAtPath: lease.path)
     var opened = false
@@ -146,7 +146,7 @@ private final class FakeDisplay: BrightnessDevice {
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
     defer { try? FileManager.default.removeItem(at: folder) }
     let lease = folder.appendingPathComponent("lease")
-    try Data().write(to: lease)
+    try makeLease(at: lease)
     let display = FakeDisplay()
     display.rejectRestore = true
     var checks = 0
@@ -171,7 +171,7 @@ private final class FakeDisplay: BrightnessDevice {
     defer { try? FileManager.default.removeItem(at: folder) }
     let file = folder.appendingPathComponent("file")
     let lease = folder.appendingPathComponent("lease")
-    try Data().write(to: file)
+    try makeLease(at: file)
     try FileManager.default.createSymbolicLink(at: lease, withDestinationURL: file)
     #expect(!SessionPolicy.leaseIsFresh(at: lease))
     #expect(SessionPolicy.leaseIsFresh(at: file))
@@ -183,7 +183,7 @@ private final class FakeDisplay: BrightnessDevice {
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
     defer { try? FileManager.default.removeItem(at: folder) }
     let lease = folder.appendingPathComponent("lease")
-    try Data().write(to: lease)
+    try makeLease(at: lease)
     let display = FakeDisplay()
     var checks = 0
     let result = BrightnessGuard.run(
@@ -208,7 +208,7 @@ private final class FakeDisplay: BrightnessDevice {
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
     defer { try? FileManager.default.removeItem(at: folder) }
     let lease = folder.appendingPathComponent("lease")
-    try Data().write(to: lease)
+    try makeLease(at: lease)
     let display = FakeDisplay()
     display.rejectDim = true
     let result = BrightnessGuard.run(
@@ -227,7 +227,7 @@ private final class FakeDisplay: BrightnessDevice {
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
     defer { try? FileManager.default.removeItem(at: folder) }
     let lease = folder.appendingPathComponent("lease")
-    try Data().write(to: lease)
+    try makeLease(at: lease)
     let display = FakeDisplay()
     var now = 0.0
     var firstRequest: Double?
@@ -256,7 +256,7 @@ private final class FakeDisplay: BrightnessDevice {
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
     defer { try? FileManager.default.removeItem(at: folder) }
     let lease = folder.appendingPathComponent("lease")
-    try Data().write(to: lease)
+    try makeLease(at: lease)
     let display = FakeDisplay()
     var now = 0.0
     let result = BrightnessGuard.run(

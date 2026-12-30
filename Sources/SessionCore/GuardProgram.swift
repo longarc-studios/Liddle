@@ -205,9 +205,10 @@ public enum GuardProgram {
         valid_lease() {
             [ -f "$lease" ] && [ ! -L "$lease" ] || return 1
             local metadata modified age
-            metadata=$(/usr/bin/stat -f '%u:%m' "$lease" 2>/dev/null) || return 1
-            [ "${metadata%%:*}" = "$owner" ] || return 1
-            modified=${metadata#*:}
+            metadata=$(/usr/bin/stat -f '%u:%p:%l:%z:%m' "$lease" 2>/dev/null) || return 1
+            # Match the app's regular 0600 file, single link and zero bytes.
+            [ "${metadata%:*}" = "$owner:100600:1:0" ] || return 1
+            modified=${metadata##*:}
             age=$(( $(/bin/date +%s) - modified ))
             [ "$age" -ge -2 ] && [ "$age" -le 12 ]
         }
