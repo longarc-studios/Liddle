@@ -43,7 +43,9 @@ require_idle() {
 
 if [ "$MODE" != --build-only ]; then require_idle; fi
 
-swift build --disable-sandbox --scratch-path "$APP_BUILD_DIR" -c release
+RELEASE_FLAGS=(-c release)
+if [ "$MODE" != --debug ]; then RELEASE_FLAGS+=(-debug-info-format none); fi
+swift build --disable-sandbox --scratch-path "$APP_BUILD_DIR" "${RELEASE_FLAGS[@]}"
 BUILD_BINARY="$(swift build --disable-sandbox --scratch-path "$APP_BUILD_DIR" -c release --show-bin-path)/LidSession"
 mkdir -p "$STAGED_APP/Contents/MacOS" "$STAGED_APP/Contents/Resources" "$APP_BUILD_DIR/Liddle.iconset"
 swift script/icon.swift Resources/Liddle.svg "$APP_BUILD_DIR/Liddle.iconset"
