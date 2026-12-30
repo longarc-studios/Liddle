@@ -57,7 +57,7 @@ private final class FakeDisplay: BrightnessDevice {
     let display = FakeDisplay()
     let result = BrightnessGuard.run(
         lease: lease, seconds: 30, appPID: getpid(),
-        makeDisplay: { display }, thermal: { .critical })
+        makeDisplay: { display }, thermal: { .critical }, powerCleanup: {})
     #expect(result == 1)
     #expect(!display.writes.contains(SessionPolicy.brightness))
     #expect(!FileManager.default.fileExists(atPath: lease.path))
@@ -135,7 +135,7 @@ private final class FakeDisplay: BrightnessDevice {
         makeDisplay: {
             opened = true
             return FakeDisplay()
-        }, thermal: { .nominal })
+        }, thermal: { .nominal }, powerCleanup: {})
     #expect(result == 3)
     #expect(!opened)
 }
@@ -156,7 +156,7 @@ private final class FakeDisplay: BrightnessDevice {
         thermal: {
             checks += 1
             return checks == 1 ? .nominal : .serious
-        })
+        }, powerCleanup: {})
     #expect(!FileManager.default.fileExists(atPath: lease.path))
     #expect(!FileManager.default.fileExists(atPath: folder.appendingPathComponent("display-restored").path))
     #expect(
@@ -192,7 +192,7 @@ private final class FakeDisplay: BrightnessDevice {
         thermal: {
             checks += 1
             return checks == 1 ? .nominal : .serious
-        })
+        }, powerCleanup: {})
     #expect(result == 0)
     #expect(!FileManager.default.fileExists(atPath: lease.path))
     #expect(display.writes == [SessionPolicy.brightness, 0.52])
@@ -213,7 +213,7 @@ private final class FakeDisplay: BrightnessDevice {
     display.rejectDim = true
     let result = BrightnessGuard.run(
         lease: lease, seconds: 30, appPID: getpid(),
-        makeDisplay: { display }, thermal: { .nominal })
+        makeDisplay: { display }, thermal: { .nominal }, powerCleanup: {})
     #expect(result == 1)
     #expect(!FileManager.default.fileExists(atPath: lease.path))
     #expect(display.writes == [0.52])
@@ -240,7 +240,7 @@ private final class FakeDisplay: BrightnessDevice {
                 firstRequest = now
             }
             now += seconds
-        }, lowPowerEnabled: { true })
+        }, lowPowerEnabled: { true }, powerCleanup: {})
     #expect(result == 0)
     #expect(firstRequest == 30)
     #expect(try Data(contentsOf: request).isEmpty)
@@ -261,7 +261,8 @@ private final class FakeDisplay: BrightnessDevice {
     var now = 0.0
     let result = BrightnessGuard.run(
         lease: lease, seconds: 60, appPID: getpid(), makeDisplay: { display },
-        thermal: { .fair }, uptime: { now }, pause: { now += $0 }, lowPowerEnabled: { false })
+        thermal: { .fair }, uptime: { now }, pause: { now += $0 }, lowPowerEnabled: { false },
+        powerCleanup: {})
     #expect(result == 1)
     #expect(now == 35)
     #expect(display.value == 0.52)

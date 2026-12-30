@@ -139,15 +139,24 @@ struct ArchitecturePressureTests {
         }
     }
 
-    private func probeBuildInspection(mode: String, inspectionCommand: String) throws -> (Int32, String) {
+    private func probeBuildInspection(
+        mode: String, inspectionCommand: String, guardPresent: Bool = false
+    ) throws -> (Int32, String) {
         let project = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         let script = try String(
             contentsOf: project.appendingPathComponent("script/build_and_run.sh"), encoding: .utf8)
         let boundary = try #require(script.range(of: "\nswift build "))
-        let prefix = String(script[..<boundary.lowerBound])
-            .replacingOccurrences(of: "/bin/ps -axo comm=", with: inspectionCommand)
         let f = try GuardFixture()
+        if guardPresent {
+            try FileManager.default.createDirectory(at: f.lock, withIntermediateDirectories: false)
+        }
+        let original = String(script[..<boundary.lowerBound])
+        try #require(original.contains(GuardProgram.lockPath))
+        let prefix =
+            original
+            .replacingOccurrences(of: GuardProgram.lockPath, with: ProcessIO.shellQuote(f.lock.path))
+            .replacingOccurrences(of: "/bin/ps -axo comm=", with: inspectionCommand)
         let probe = f.folder.appendingPathComponent("build.sh")
         try (prefix + "\nprintf '%s\\n' BUILD_REACHED\n").write(to: probe, atomically: true, encoding: .utf8)
         return try ProcessIO.run("/bin/bash", [probe.path, mode])
@@ -163,6 +172,13 @@ struct ArchitecturePressureTests {
         let (status, output) = try probeBuildInspection(
             mode: "--verify",
             inspectionCommand: "/usr/bin/printf '/archive/Lids.app/Contents/MacOS/LidSession'")
+        #expect(status != 0)
+        #expect(!output.contains("BUILD_REACHED"))
+    }
+
+    @Test func installationRefusesAnActiveGuardEvenWithoutAnApp() throws {
+        let (status, output) = try probeBuildInspection(
+            mode: "--verify", inspectionCommand: "/usr/bin/printf ''", guardPresent: true)
         #expect(status != 0)
         #expect(!output.contains("BUILD_REACHED"))
     }
