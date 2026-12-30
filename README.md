@@ -1,38 +1,34 @@
 # Liddle
 
-Keep your MacBook awake with the lid closed while a local agent or build finishes.
-Pick 5, 15, 30, or 60 minutes from the menu bar. Liddle runs entirely on your Mac.
+Keep your MacBook awake with the lid closed while a build or local agent runs.
+Choose 5, 15, 30 or 60 minutes from the menu bar.
 
-## Build from source
+## Install from source
 
-This source preview requires a MacBook with macOS 14 or later, Low Power Mode
-and Swift 6 from Xcode or Command Line Tools. Run these in the repository root.
+Use a MacBook with Low Power Mode, macOS 14 or later and Swift 6 from Xcode
+or the Command Line Tools.
+
+Choose **Code → Download ZIP** on GitHub. Unzip it and open the source folder
+in Terminal. To replace an existing copy, [quit and back up Liddle](docs/VERIFICATION.md#upgrade-or-roll-back) first.
 
 ```sh
-./script/test.sh
 ./script/build_and_run.sh --verify
 ```
 
-This installs Liddle in your Applications folder. To upgrade or roll back, end
-the session, quit Liddle, check out the revision you want and repeat the steps.
-Use `--build-only` to create a locally signed ZIP without installing.
+The script installs Liddle in your Applications folder and opens it.
 
-## Use it
+## Start a session
 
-Choose **Start session**, approve the macOS administrator prompt and wait for
-**On** before closing the lid. Keep the Mac on a ventilated surface, out of bags.
+1. Place your MacBook on a firm, well-ventilated surface. Keep it out of bags.
+2. Pick a duration and choose **Start session**.
+3. Approve the macOS administrator prompt. Wait for **On** before closing the lid.
 
-Liddle dims the built-in display to 12%. If macOS reports Warm for 30 seconds
-straight, Liddle requests Low Power Mode. The session ends early if the Mac
-gets too hot, the heartbeat stops or the unplugged battery reaches 10%.
+Choose **End session** or let the timer expire to restore normal sleep.
+If a crash leaves sleep disabled, follow the [recovery steps](SECURITY.md#recovery).
 
-Choose **End session** or let the timer expire. Liddle checks that sleep, power
-settings and brightness return to normal. If cleanup is interrupted, reopen
-Liddle and follow the [recovery steps](SECURITY.md#recovery). The sleep
-override can persist after a crash.
+Liddle dims the built-in display to 12% using a private Apple API. If dimming
+fails, the session won’t start. After 30 seconds of **Warm** status, Liddle requests
+Low Power Mode. Sessions end early if the Mac gets too hot, Liddle stops
+responding or the battery reaches 10% while unplugged.
 
-Brightness control uses a private Apple API that can change with macOS.
-If Liddle can't verify dimming, the session won't start.
-
-See [hardware checks](docs/VERIFICATION.md), [architecture](docs/ARCHITECTURE.md)
-and [forking](CONTRIBUTING.md). [MIT licensed](LICENSE).
+[Power and display settings](docs/ARCHITECTURE.md#power-and-display) · [Upgrades and checks](docs/VERIFICATION.md) · [Forking](CONTRIBUTING.md) · [MIT license](LICENSE)
